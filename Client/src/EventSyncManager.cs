@@ -309,9 +309,10 @@ namespace KSA.Mods.Multiplayer
             Celestial? parentCelestial = vehicle.Parent as Celestial;
             
             // Get physics frame and situation from kinematic states
-            var kinStates = vehicle.LastKinematicStates;
-            byte physFrame = (byte)kinStates.PhysFrame; // 0=CCI, 1=CCF
-            byte situation = (byte)kinStates.Situation;
+            ref readonly var kinStates = ref vehicle.KinematicStates;
+            ref readonly var bubbleOrigin = ref vehicle.BubbleOrigin;
+            byte physFrame = (byte)bubbleOrigin.BubFrame; // 0=CCI, 1=CCF
+            byte situation = (byte)vehicle.Situation;
             bool isSurfaceContact = situation >= 2; // Rolling, Landed, Sailing, Floating
             
             double stateTime = vehicle.Orbit.StateVectors.StateTime.Seconds();
@@ -328,10 +329,10 @@ namespace KSA.Mods.Multiplayer
             if (isSurfaceContact && parentCelestial != null)
             {
                 // Get CCF coordinates from kinematic states
-                if (kinStates.PhysFrame == PhysicsFrame.Ccf)
+                if (bubbleOrigin.BubFrame == BubbleFrame.Ccf)
                 {
-                    positionCcf = kinStates.PositionPhys;
-                    velocityCcf = kinStates.VelocityPhys;
+                    positionCcf = bubbleOrigin.PositionBub + kinStates.PositionPhys;
+                    velocityCcf = bubbleOrigin.VelocityBub + kinStates.VelocityPhys;
                     // Body2Ccf orientation
                     body2Frame = kinStates.Body2Phys;
                 }
@@ -379,10 +380,11 @@ namespace KSA.Mods.Multiplayer
             
             // Get rocket thrust values for visual sync
             float[] rocketThrusts = Array.Empty<float>();
-            if (vehicle.Parts?.RocketNozzles?.States != null && vehicle.Parts.RocketNozzles.States.Count > 0)
+            if (vehicle.Parts?.RocketNozzles != null && vehicle.Parts.RocketNozzles.NumModules > 0)
             {
-                rocketThrusts = new float[vehicle.Parts.RocketNozzles.States.Count];
-                for (int i = 0; i < vehicle.Parts.RocketNozzles.States.Count; i++)
+                var nozzleStates = vehicle.Parts.RocketNozzles.States;
+                rocketThrusts = new float[nozzleStates.Length];
+                for (int i = 0; i < nozzleStates.Length; i++)
                 {
                     rocketThrusts[i] = vehicle.Parts.RocketNozzles.States[i].AverageThrottle;
                 }

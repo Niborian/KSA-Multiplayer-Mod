@@ -7,9 +7,10 @@ namespace KSA.Mods.Multiplayer
     public static class ModInfo
     {
         public const string Name = "KSA Multiplayer Mod";
-        public const string Version = "0.2.0";
-        public const string Author = "RacerX";
-        public const string GitHubUrl = "https://github.com/racerx2/KSA-Multiplayer-Mod";
+        public const string Version = "0.3.6";
+        public const string Author = "Niborian";
+        public const string OriginalAuthor = "RacerX";
+        public const string GitHubUrl = "https://github.com/Niborian/KSA-Multiplayer-Mod";
         
         /// <summary>
         /// Full display string for UI: "KSA Multiplayer Mod v0.1.0"

@@ -6,14 +6,14 @@
   "compilationOptions": {},
   "targets": {
     ".NETCoreApp,Version=v10.0": {
-      "KSA-Dedicated-Server/1.0.0": {
+      "KSA-Dedicated-Server/0.3.6": {
         "dependencies": {
           "MemoryPack": "1.21.4",
-          "Brutal.Core.Common": "2025.0.0.0",
-          "Brutal.Core.Logging": "2025.0.0.0",
-          "Brutal.RakNet": "2025.0.0.0",
+          "Brutal.Core.Common": "2026.0.0.0",
+          "Brutal.Core.Logging": "2026.0.0.0",
+          "Brutal.RakNet": "2026.0.0.0",
           "CommunityToolkit.HighPerformance": "8.4.0.0",
-          "KSA": "2025.12.31.3103"
+          "KSA": "2026.7.8.4980"
         },
         "runtime": {
           "KSA-Dedicated-Server.dll": {}
@@ -32,27 +32,27 @@
           }
         }
       },
-      "Brutal.Core.Common/2025.0.0.0": {
+      "Brutal.Core.Common/2026.0.0.0": {
         "runtime": {
           "Brutal.Core.Common.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.Core.Logging/2025.0.0.0": {
+      "Brutal.Core.Logging/2026.0.0.0": {
         "runtime": {
           "Brutal.Core.Logging.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.RakNet/2025.0.0.0": {
+      "Brutal.RakNet/2026.0.0.0": {
         "runtime": {
           "Brutal.RakNet.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
@@ -60,15 +60,15 @@
         "runtime": {
           "CommunityToolkit.HighPerformance.dll": {
             "assemblyVersion": "8.4.0.0",
-            "fileVersion": "8.4.0.1"
+            "fileVersion": "8.4.2.1"
           }
         }
       },
-      "KSA/2025.12.31.3103": {
+      "KSA/2026.7.8.4980": {
         "runtime": {
           "KSA.dll": {
-            "assemblyVersion": "2025.12.31.3103",
-            "fileVersion": "2025.12.31.3103"
+            "assemblyVersion": "2026.7.8.4980",
+            "fileVersion": "2026.7.8.4980"
           }
         }
       },
@@ -80,51 +80,67 @@
           }
         }
       },
-      "Brutal.Vulkan/2025.0.0.0": {
-        "runtime": {
-          "Brutal.Vulkan.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
-          }
-        }
-      },
-      "Brutal.Vulkan.Abstractions/2025.0.0.0": {
-        "runtime": {
-          "Brutal.Vulkan.Abstractions.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
-          }
-        }
-      },
-      "Brutal.Core.Memory/2025.0.0.0": {
+      "Brutal.Core.Memory/2026.0.0.0": {
         "runtime": {
           "Brutal.Core.Memory.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.ShaderCompiler/2025.0.0.0": {
+      "Brutal.Vulkan/2026.0.0.0": {
         "runtime": {
-          "Brutal.ShaderCompiler.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
+          "Brutal.Vulkan.dll": {
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.ImGui/2025.0.0.0": {
+      "Brutal.Core.Collections/2026.0.0.0": {
+        "runtime": {
+          "Brutal.Core.Collections.dll": {
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
+          }
+        }
+      },
+      "Brutal.Vulkan.Abstractions/2026.0.0.0": {
+        "runtime": {
+          "Brutal.Vulkan.Abstractions.dll": {
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
+          }
+        }
+      },
+      "Brutal.ShaderC/2026.7.0.0": {
+        "runtime": {
+          "Brutal.ShaderC.dll": {
+            "assemblyVersion": "2026.7.0.0",
+            "fileVersion": "2026.7.0.0"
+          }
+        }
+      },
+      "Brutal.ImGui/2026.0.0.0": {
         "runtime": {
           "Brutal.ImGui.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.Core.Numerics/2025.0.0.0": {
+      "Brutal.Core.Numerics/2026.0.0.0": {
         "runtime": {
           "Brutal.Core.Numerics.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
+          }
+        }
+      },
+      "Brutal.Localization/2026.0.0.0": {
+        "runtime": {
+          "Brutal.Localization.dll": {
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
@@ -136,43 +152,27 @@
           }
         }
       },
-      "Brutal.ImGui.Abstractions/2025.0.0.0": {
+      "Brutal.ImGui.Abstractions/2026.0.0.0": {
         "runtime": {
           "Brutal.ImGui.Abstractions.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.Glfw/2025.0.0.0": {
+      "Brutal.Glfw/2026.0.0.0": {
         "runtime": {
           "Brutal.Glfw.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.1.0"
           }
         }
       },
-      "Brutal.Concurrency/2025.0.0.0": {
+      "Brutal.Concurrency/2026.0.0.0": {
         "runtime": {
           "Brutal.Concurrency.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
-          }
-        }
-      },
-      "Brutal.Fmod/2025.0.0.0": {
-        "runtime": {
-          "Brutal.Fmod.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
-          }
-        }
-      },
-      "Brutal.Core.Collections/2025.0.0.0": {
-        "runtime": {
-          "Brutal.Core.Collections.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
@@ -192,6 +192,14 @@
           }
         }
       },
+      "BepuPhysics/2.5.0.0": {
+        "runtime": {
+          "BepuPhysics.dll": {
+            "assemblyVersion": "2.5.0.0",
+            "fileVersion": "2.5.0.0"
+          }
+        }
+      },
       "Microsoft.Extensions.Logging.Console/10.0.0.0": {
         "runtime": {
           "Microsoft.Extensions.Logging.Console.dll": {
@@ -208,83 +216,91 @@
           }
         }
       },
-      "Brutal.Gltf/2025.0.0.0": {
+      "BepuUtilities/2.5.0.0": {
+        "runtime": {
+          "BepuUtilities.dll": {
+            "assemblyVersion": "2.5.0.0",
+            "fileVersion": "2.5.0.0"
+          }
+        }
+      },
+      "Brutal.Gltf/2026.0.0.0": {
         "runtime": {
           "Brutal.Gltf.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.Ktx/2025.0.0.0": {
+      "Brutal.Fmod/2026.0.0.0": {
+        "runtime": {
+          "Brutal.Fmod.dll": {
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
+          }
+        }
+      },
+      "Brutal.Ktx/2026.0.0.0": {
         "runtime": {
           "Brutal.Ktx.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.Texture/2025.0.0.0": {
+      "Brutal.Texture/2026.0.0.0": {
         "runtime": {
           "Brutal.Texture.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.Monitor.Host/2025.0.0.0": {
+      "Brutal.Monitor.Host/2026.7.0.0": {
         "runtime": {
           "Brutal.Monitor.Host.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.12.4.0"
+            "assemblyVersion": "2026.7.0.0",
+            "fileVersion": "2026.7.0.0"
           }
         }
       },
-      "Brutal.Monitor.Common/2025.0.0.0": {
+      "Brutal.Monitor.Common/2026.7.0.0": {
         "runtime": {
           "Brutal.Monitor.Common.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.12.4.0"
+            "assemblyVersion": "2026.7.0.0",
+            "fileVersion": "2026.7.0.0"
           }
         }
       },
-      "Brutal.Render.Mesh/2025.0.0.0": {
+      "Brutal.Render.Mesh/2026.0.0.0": {
         "runtime": {
           "Brutal.Render.Mesh.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.Texture.Abstractions/2025.0.0.0": {
+      "Brutal.Texture.Abstractions/2026.0.0.0": {
         "runtime": {
           "Brutal.Texture.Abstractions.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.Stb.Texture/2025.0.0.0": {
-        "runtime": {
-          "Brutal.Stb.Texture.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
-          }
-        }
-      },
-      "Brutal.Core.Maths/2025.0.0.0": {
+      "Brutal.Core.Maths/2026.0.0.0": {
         "runtime": {
           "Brutal.Core.Maths.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "Brutal.Core.Strings/2025.0.0.0": {
+      "Brutal.Core.Strings/2026.0.0.0": {
         "runtime": {
           "Brutal.Core.Strings.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
@@ -296,22 +312,6 @@
           }
         }
       },
-      "Brutal.Gli.Texture/2025.0.0.0": {
-        "runtime": {
-          "Brutal.Gli.Texture.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
-          }
-        }
-      },
-      "Brutal.Ktx.Texture/2025.0.0.0": {
-        "runtime": {
-          "Brutal.Ktx.Texture.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
-          }
-        }
-      },
       "Microsoft.Extensions.Logging/10.0.0.0": {
         "runtime": {
           "Microsoft.Extensions.Logging.dll": {
@@ -320,19 +320,51 @@
           }
         }
       },
-      "Brutal.ImGui.Extensions/2025.0.0.0": {
+      "Brutal.Stb/2026.0.0.0": {
         "runtime": {
-          "Brutal.ImGui.Extensions.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.1.0"
+          "Brutal.Stb.dll": {
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
-      "System.CommandLine/2.0.0.0": {
+      "Brutal.Interop/2026.0.0.0": {
+        "runtime": {
+          "Brutal.Interop.dll": {
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.2.0"
+          }
+        }
+      },
+      "Microsoft.Extensions.ObjectPool/11.0.0.0": {
+        "runtime": {
+          "Microsoft.Extensions.ObjectPool.dll": {
+            "assemblyVersion": "11.0.0.0",
+            "fileVersion": "11.0.26.30315"
+          }
+        }
+      },
+      "Brutal.ImGui.Extensions/2026.0.0.0": {
+        "runtime": {
+          "Brutal.ImGui.Extensions.dll": {
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
+          }
+        }
+      },
+      "Brutal.Vulkan.Vma/2026.0.0.0": {
+        "runtime": {
+          "Brutal.Vulkan.Vma.dll": {
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
+          }
+        }
+      },
+      "System.CommandLine/2.0.9.0": {
         "runtime": {
           "System.CommandLine.dll": {
-            "assemblyVersion": "2.0.0.0",
-            "fileVersion": "2.0.22.27201"
+            "assemblyVersion": "2.0.9.0",
+            "fileVersion": "2.0.926.27113"
           }
         },
         "resources": {
@@ -441,19 +473,11 @@
           }
         }
       },
-      "Brutal.Stb/2025.0.0.0": {
-        "runtime": {
-          "Brutal.Stb.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
-          }
-        }
-      },
-      "Brutal.Gli/2025.0.0.0": {
+      "Brutal.Gli/2026.0.0.0": {
         "runtime": {
           "Brutal.Gli.dll": {
-            "assemblyVersion": "2025.0.0.0",
-            "fileVersion": "2025.11.2.0"
+            "assemblyVersion": "2026.0.0.0",
+            "fileVersion": "2026.6.0.0"
           }
         }
       },
@@ -468,7 +492,7 @@
     }
   },
   "libraries": {
-    "KSA-Dedicated-Server/1.0.0": {
+    "KSA-Dedicated-Server/0.3.6": {
       "type": "project",
       "serviceable": false,
       "sha512": ""
@@ -487,17 +511,17 @@
       "path": "memorypack.core/1.21.4",
       "hashPath": "memorypack.core.1.21.4.nupkg.sha512"
     },
-    "Brutal.Core.Common/2025.0.0.0": {
+    "Brutal.Core.Common/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Core.Logging/2025.0.0.0": {
+    "Brutal.Core.Logging/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.RakNet/2025.0.0.0": {
+    "Brutal.RakNet/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
@@ -507,7 +531,7 @@
       "serviceable": false,
       "sha512": ""
     },
-    "KSA/2025.12.31.3103": {
+    "KSA/2026.7.8.4980": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
@@ -517,32 +541,42 @@
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Vulkan/2025.0.0.0": {
+    "Brutal.Core.Memory/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Vulkan.Abstractions/2025.0.0.0": {
+    "Brutal.Vulkan/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Core.Memory/2025.0.0.0": {
+    "Brutal.Core.Collections/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.ShaderCompiler/2025.0.0.0": {
+    "Brutal.Vulkan.Abstractions/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.ImGui/2025.0.0.0": {
+    "Brutal.ShaderC/2026.7.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Core.Numerics/2025.0.0.0": {
+    "Brutal.ImGui/2026.0.0.0": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Brutal.Core.Numerics/2026.0.0.0": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Brutal.Localization/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
@@ -552,27 +586,17 @@
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.ImGui.Abstractions/2025.0.0.0": {
+    "Brutal.ImGui.Abstractions/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Glfw/2025.0.0.0": {
+    "Brutal.Glfw/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Concurrency/2025.0.0.0": {
-      "type": "reference",
-      "serviceable": false,
-      "sha512": ""
-    },
-    "Brutal.Fmod/2025.0.0.0": {
-      "type": "reference",
-      "serviceable": false,
-      "sha512": ""
-    },
-    "Brutal.Core.Collections/2025.0.0.0": {
+    "Brutal.Concurrency/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
@@ -587,6 +611,11 @@
       "serviceable": false,
       "sha512": ""
     },
+    "BepuPhysics/2.5.0.0": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
     "Microsoft.Extensions.Logging.Console/10.0.0.0": {
       "type": "reference",
       "serviceable": false,
@@ -597,52 +626,57 @@
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Gltf/2025.0.0.0": {
+    "BepuUtilities/2.5.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Ktx/2025.0.0.0": {
+    "Brutal.Gltf/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Texture/2025.0.0.0": {
+    "Brutal.Fmod/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Monitor.Host/2025.0.0.0": {
+    "Brutal.Ktx/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Monitor.Common/2025.0.0.0": {
+    "Brutal.Texture/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Render.Mesh/2025.0.0.0": {
+    "Brutal.Monitor.Host/2026.7.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Texture.Abstractions/2025.0.0.0": {
+    "Brutal.Monitor.Common/2026.7.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Stb.Texture/2025.0.0.0": {
+    "Brutal.Render.Mesh/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Core.Maths/2025.0.0.0": {
+    "Brutal.Texture.Abstractions/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Core.Strings/2025.0.0.0": {
+    "Brutal.Core.Maths/2026.0.0.0": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Brutal.Core.Strings/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
@@ -652,27 +686,37 @@
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Gli.Texture/2025.0.0.0": {
-      "type": "reference",
-      "serviceable": false,
-      "sha512": ""
-    },
-    "Brutal.Ktx.Texture/2025.0.0.0": {
-      "type": "reference",
-      "serviceable": false,
-      "sha512": ""
-    },
     "Microsoft.Extensions.Logging/10.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.ImGui.Extensions/2025.0.0.0": {
+    "Brutal.Stb/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
     },
-    "System.CommandLine/2.0.0.0": {
+    "Brutal.Interop/2026.0.0.0": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Microsoft.Extensions.ObjectPool/11.0.0.0": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Brutal.ImGui.Extensions/2026.0.0.0": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Brutal.Vulkan.Vma/2026.0.0.0": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "System.CommandLine/2.0.9.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""
@@ -717,12 +761,7 @@
       "serviceable": false,
       "sha512": ""
     },
-    "Brutal.Stb/2025.0.0.0": {
-      "type": "reference",
-      "serviceable": false,
-      "sha512": ""
-    },
-    "Brutal.Gli/2025.0.0.0": {
+    "Brutal.Gli/2026.0.0.0": {
       "type": "reference",
       "serviceable": false,
       "sha512": ""

@@ -2,6 +2,7 @@
 bin/
 obj/
 publish/
+KSA-Multiplayer-Package/KSA-Multiplayer-Setup-*.exe
 
 # IDE and editor files
 .vs/
@@ -23,6 +24,7 @@ logs/
 # Local settings and config
 *.local.toml
 server_config.json
+StarMapConfig.json
 !KSA-Multiplayer-Package/Server/server_config.json
 
 # NuGet

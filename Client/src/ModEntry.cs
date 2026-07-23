@@ -6,7 +6,7 @@ namespace KSA.Mods.Multiplayer
     public class ModEntry
     {
         public static string ModName => "KSA Multiplayer";
-        public static string ModVersion => "1.0.0";
+        public static string ModVersion => ModInfo.Version;
         
         private static bool _isInitialized = false;
         private static MultiplayerManager? _multiplayerManager;
@@ -35,6 +35,7 @@ namespace KSA.Mods.Multiplayer
                 _multiplayerManager.Initialize();
                 
                 _multiplayerWindow = new MultiplayerWindow(_multiplayerManager, new Brutal.Numerics.float2(600f, 400f));
+                _multiplayerWindow.SetShown(true);
                 
                 MultiplayerCommands.RegisterCommands();
                 

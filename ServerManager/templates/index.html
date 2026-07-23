@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KSA Server Manager</title>
+  <style>
+    :root { color-scheme: dark; --bg:#080b12; --panel:#111725; --line:#26324a; --text:#eef4ff; --muted:#93a4bf; --accent:#63d8ff; --good:#70e0a1; }
+    * { box-sizing:border-box } body { margin:0; font:15px/1.5 system-ui,sans-serif; background:radial-gradient(circle at top,#172341 0,#080b12 45%); color:var(--text) }
+    main { max-width:1100px; margin:auto; padding:42px 22px } header { display:flex; justify-content:space-between; gap:20px; align-items:end; margin-bottom:24px }
+    h1 { margin:0; font-size:clamp(28px,5vw,48px); letter-spacing:-.04em } h2 { margin:0 0 14px; font-size:18px } .eyebrow,.muted { color:var(--muted) }
+    .badge { border:1px solid var(--line); border-radius:999px; padding:7px 12px; background:#0c111d }
+    .grid { display:grid; grid-template-columns:repeat(4,1fr); gap:14px } .card { background:rgba(17,23,37,.94); border:1px solid var(--line); border-radius:16px; padding:18px }
+    .wide { grid-column:span 2 } .value { font-size:27px; font-weight:750 } .online { color:var(--good) } ul { list-style:none; padding:0; margin:0 } li { padding:8px 0; border-bottom:1px solid #202a3e } li:last-child { border:0 }
+    pre { max-height:330px; overflow:auto; white-space:pre-wrap; color:#c9d6ea; font:12px/1.55 ui-monospace,monospace }
+    button { background:var(--accent); color:#07111a; border:0; border-radius:9px; padding:8px 12px; font-weight:700; cursor:pointer }
+    @media(max-width:760px){ .grid{grid-template-columns:1fr 1fr}.wide{grid-column:span 2} header{align-items:start;flex-direction:column} }
+  </style>
+</head>
+<body>
+<main>
+  <header><div><div class="eyebrow">KITTEN SPACE AGENCY</div><h1>Server Manager</h1></div><div class="badge">Signed in as {{ identity.display_name or identity.username }} · {{ "Administrator" if identity.operator else "Viewer" }}</div></header>
+  <section class="grid">
+    <article class="card"><div class="muted">Status</div><div id="status" class="value">Checking…</div></article>
+    <article class="card"><div class="muted">Players</div><div id="players-count" class="value">—</div></article>
+    <article class="card"><div class="muted">System</div><div id="system" class="value">—</div></article>
+    <article class="card"><div class="muted">Endpoint</div><div id="endpoint" class="value">—</div></article>
+    <article class="card wide"><h2 id="server-name">Server</h2><p id="motd" class="muted"></p><div id="details"></div></article>
+    <article class="card wide"><h2>Players online</h2><ul id="players"><li class="muted">No players connected</li></ul></article>
+    <article class="card wide"><h2>Recent activity</h2><ul id="recent"><li class="muted">No activity yet</li></ul></article>
+    {% if identity.operator %}<article class="card wide"><h2>Diagnostics <button onclick="loadLogs()">Refresh</button></h2><pre id="logs">Loading…</pre></article>{% endif %}
+  </section>
+</main>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadStatus(){const s=await fetch(`/api/status?_=${Date.now()}`,{cache:'no-store'}).then(r=>r.json());
+ document.querySelector('#status').textContent=s.online?'Online':'Offline'; document.querySelector('#status').className='value '+(s.online?'online':'');
+ document.querySelector('#players-count').textContent=`${s.players.length} / ${s.max_players}`; document.querySelector('#system').textContent=s.system;
+ document.querySelector('#endpoint').textContent=s.public_hostname; document.querySelector('#server-name').textContent=s.server_name; document.querySelector('#motd').textContent=s.motd;
+ document.querySelector('#details').textContent=`Authentication: ${s.authentication}`;
+ document.querySelector('#players').innerHTML=s.players.length?s.players.map(p=>`<li>${esc(p)}</li>`).join(''):'<li class="muted">No players connected</li>';
+ document.querySelector('#recent').innerHTML=s.recent.length?s.recent.map(e=>`<li><b>${esc(e.name)}</b> ${esc(e.event)} <span class="muted">${esc(e.time)}</span></li>`).join(''):'<li class="muted">No activity yet</li>'; }
+async function loadLogs(){const r=await fetch(`/api/logs?_=${Date.now()}`,{cache:'no-store'});const d=await r.json();document.querySelector('#logs').textContent=d.lines?.join('\n')||d.error;}
+loadStatus(); setInterval(loadStatus,10000); {% if identity.operator %}loadLogs();{% endif %}
+</script>
+</body></html>

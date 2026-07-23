@@ -6,8 +6,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RootNamespace>KSA.Multiplayer.DedicatedServer</RootNamespace>
+    <Version>0.3.6</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RollForward>LatestMajor</RollForward>
+    <PathMap>$(MSBuildProjectDirectory)=/_/Server</PathMap>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
   <!-- MemoryPack for message serialization (includes source generator) -->

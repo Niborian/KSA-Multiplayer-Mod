@@ -76,7 +76,8 @@ namespace KSA.Mods.Multiplayer
             _trackedPlayers.Clear();
             if (Players.HasPlayers)
                 foreach (var player in Players.All)
-                    _trackedPlayers[player.Key] = player.Value.Name;
+                    if (player.Value != null)
+                        _trackedPlayers[player.Key] = player.Value.Name;
         }
         
         private void CheckPlayerChanges()
@@ -86,7 +87,8 @@ namespace KSA.Mods.Multiplayer
             var currentPlayers = new Dictionary<ClientId, string>();
             if (Players.HasPlayers)
                 foreach (var player in Players.All)
-                    currentPlayers[player.Key] = player.Value.Name;
+                    if (player.Value != null)
+                        currentPlayers[player.Key] = player.Value.Name;
             
             foreach (var current in currentPlayers)
                 if (!_trackedPlayers.ContainsKey(current.Key))
@@ -103,7 +105,10 @@ namespace KSA.Mods.Multiplayer
         {
             if (!Players.HasPlayers || Players.All == null)
                 return new List<string>();
-            return Players.All.Select(p => p.Value.Name).ToList();
+            return Players.All
+                .Where(p => p.Value != null)
+                .Select(p => p.Value.Name)
+                .ToList();
         }
         
         public int GetPlayerCount() => Players.Count;

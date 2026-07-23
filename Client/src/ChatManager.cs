@@ -76,7 +76,7 @@ namespace KSA.Mods.Multiplayer
         /// </summary>
         public void SendSystemMessage(string text)
         {
-            Alert.Create(text, Color.Green, 4.0);
+            TimedAlert.Create(text, Color.Green, 4.0);
             // TODO: Send via network to other players
         }
         
@@ -85,7 +85,7 @@ namespace KSA.Mods.Multiplayer
         /// </summary>
         public void AddSystemMessage(string text)
         {
-            Alert.Create(text, Color.Green, 4.0);
+            TimedAlert.Create(text, Color.Green, 4.0);
         }
         
         private void AddMessageToHistory(ChatMessage message)

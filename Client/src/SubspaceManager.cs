@@ -347,38 +347,9 @@ namespace KSA.Mods.Multiplayer
         {
             try
             {
-                // Get the private _lastKinematicStates field
-                var kinematicField = typeof(Vehicle).GetField("_lastKinematicStates",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
-                
-                if (kinematicField == null)
-                {
-                    Log("WARNING: Could not find _lastKinematicStates field");
-                    return;
-                }
-                
-                // Get the current KinematicStates struct
-                object? kinematicObj = kinematicField.GetValue(vehicle);
-                if (kinematicObj == null)
-                {
-                    Log("WARNING: _lastKinematicStates is null");
-                    return;
-                }
-                
-                KinematicStates kinematic = (KinematicStates)kinematicObj;
-                
-                // Update the Time field to match the new orbit's state time
-                // This is the key fix - keeps KinematicStates.Time in sync with Orbit.StateVectors.StateTime
-                kinematic.Time = stateVectors.StateTime;
-                kinematic.PositionPhys = stateVectors.PositionCci;
-                kinematic.VelocityPhys = stateVectors.VelocityCci;
-                kinematic.PhysFrame = PhysicsFrame.Cci;
-                kinematic.Parent = orbit.Parent;
-                
-                // Write the modified struct back
-                kinematicField.SetValue(vehicle, kinematic);
-                
-                Log($"Updated KinematicStates.Time to {stateVectors.StateTime.Seconds():F3}s");
+                vehicle.GetPhysicsStatesMutable().UpdateFromAnalytic(
+                    orbit, in stateVectors, vehicle.Body2Cce, vehicle.BodyRates, vehicle.Situation);
+                Log($"Updated physics states to {stateVectors.StateTime.Seconds():F3}s");
             }
             catch (Exception ex)
             {

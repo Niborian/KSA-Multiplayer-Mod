@@ -1,0 +1,30 @@
+services:
+  manager:
+    build: .
+    container_name: ksa-server-manager
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - ../ksa-multiplayer-server/server_config.json:/data/server_config.json:ro
+      - ../ksa-multiplayer-server/logs:/data/logs:ro
+    environment:
+      - KSA_PUBLIC_HOSTNAME=${KSA_PUBLIC_HOSTNAME:-ksa.example.com}
+      - KSA_OPERATOR_GROUPS=${KSA_OPERATOR_GROUPS:-ksa-operators}
+      - KSA_OPERATOR_USERS=${KSA_OPERATOR_USERS:-}
+    networks:
+      - authelia
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=authelia_default
+      - traefik.http.routers.ksa-manager.entrypoints=websecure
+      - traefik.http.routers.ksa-manager.rule=Host(`${KSA_PUBLIC_HOSTNAME:-ksa.example.com}`)
+      - traefik.http.routers.ksa-manager.middlewares=authelia@docker
+      - traefik.http.routers.ksa-manager.tls.certresolver=cert
+      - traefik.http.services.ksa-manager.loadbalancer.server.port=8080
+
+networks:
+  authelia:
+    external: true
+    name: authelia_default

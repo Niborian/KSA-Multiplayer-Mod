@@ -7,33 +7,23 @@ Multiplayer mod for Kitten Space Agency v3103+
 ## Requirements
 
 - KSA version 3103 or later
-- **[StarMap Mod Loader](https://github.com/StarMapLoader/StarMap)** (REQUIRED)
-  - Install to `C:\Program Files (x86)\StarMap\`
-- **.NET 10 Desktop Runtime** (REQUIRED)
-  - Download from: https://dotnet.microsoft.com/en-us/download/dotnet/10.0
-  - Select ".NET Desktop Runtime" for Windows x64
+- Windows 10 or later
+- Internet access during installation
 
 ## Installation
 
 ### Option 1: Installer (Recommended)
-1. **Install StarMap Mod Loader first!**
-2. **Install .NET 10 Desktop Runtime**
-3. Run `KSA-Multiplayer-Setup.exe`
-4. Select your KSA installation folder
-5. Two desktop shortcuts will be created:
-   - **KSA with Mods** - Launch StarMap mod loader
-   - **KSA Dedicated Server** - Run a multiplayer server
+1. Run `KSA-Multiplayer-Setup-v0.3.6-beta.1.exe`.
+2. Select your KSA installation folder.
+3. Start the game using the **KSA with Mods** desktop shortcut.
+
+The installer adds the client mod, a pinned StarMap loader, and a private pinned
+.NET runtime. It does not run or install a dedicated server on the player's PC.
 
 ### Option 2: Manual Install
-1. Copy `Launcher\*` to `KSA\Launcher\`
-2. Copy `Content\Multiplayer\*` to `KSA\Content\Multiplayer\`
-3. Copy `Server\*` to KSA root folder
-4. Add to `Content\manifest.toml`:
-   ```toml
-   [[mods]]
-   id = "Multiplayer"
-   enabled = true
-   ```
+Run `scripts\Update-KSAMultiplayer.ps1` from the extracted source or release
+bundle. The script requests administrator access and performs the same managed
+client installation as Setup.
 
 ## Architecture
 
@@ -43,9 +33,9 @@ This mod uses a **dedicated server** architecture:
 
 ## Running a Server
 
-1. Double-click "KSA Dedicated Server" shortcut
-2. Or run `RunServer.cmd` from KSA folder
-3. Edit `server_config.json` to customize:
+The server is a separate deployment and is not installed by the player Setup.
+Use the Docker deployment in `Server/` and edit `server_config.json` to
+customize it:
 
 ```json
 {
@@ -149,7 +139,18 @@ KSA-Multiplayer-Package/
 
 ## Version History
 
-### v0.2.0 (Current)
+### v0.3.6 (Current)
+
+- Saves browser login locally with Windows DPAPI and refreshes it silently
+- Stops server heartbeats from forcing visible universe-time jumps
+- Corrects authenticated player counts in the server manager
+- Browser login advertised by each server using OIDC Device Authorization
+- KSA v2026.7.8 compatibility
+- Dedicated TrueNAS/Docker deployment and authenticated server dashboard
+- Multiplayer menu beside HUD with an Open Multiplayer command
+- Current maintenance transferred to Niborian
+
+### v0.2.0
 - **Dedicated server architecture** - Server runs independently (requires KSA installation for game DLLs)
 - Server-authoritative time synchronization
 - Password protection with timeout

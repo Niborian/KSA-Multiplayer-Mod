@@ -17,6 +17,8 @@ namespace KSA.Mods.Multiplayer
         private ImInputString _chatInput = new ImInputString(256, "");
         private ImInputString _teleportDistanceInput = new ImInputString(32, "100");
         private double _lastUpdateTime = 0;
+        private readonly BrowserAuthManager _browserAuth = new BrowserAuthManager();
+        private bool _connectAfterAuthentication;
         
         // UI State
         private int _selectedTeleportPlayer = 0;
@@ -41,6 +43,16 @@ namespace KSA.Mods.Multiplayer
             {
                 _multiplayerManager.ChatManager.OnMessageReceived += OnChatMessageReceived;
             }
+            NetworkPatches.OnAuthConfigReceived += OnAuthConfigReceived;
+        }
+
+        private void OnAuthConfigReceived(Messages.AuthConfigMessage config)
+        {
+            if (!config.Required)
+                return;
+
+            _connectAfterAuthentication = true;
+            _ = _browserAuth.SignInAsync(config.Issuer, config.ClientId, config.DisplayName);
         }
         
         private void OnChatMessageReceived(string sender, string message)
@@ -56,6 +68,20 @@ namespace KSA.Mods.Multiplayer
             double deltaTime = _lastUpdateTime == 0 ? 0.016 : currentTime - _lastUpdateTime;
             _lastUpdateTime = currentTime;
             _multiplayerManager.Update(deltaTime);
+
+            if (_connectAfterAuthentication && !_browserAuth.IsBusy)
+            {
+                _connectAfterAuthentication = false;
+                if (_browserAuth.IsAuthenticated && _browserAuth.Username != null &&
+                    _browserAuth.AccessToken != null)
+                {
+                    _playerNameInput = new ImInputString(64, _browserAuth.Username);
+                    MultiplayerSettings.Current.DefaultPlayerName = _browserAuth.Username;
+                    MultiplayerSettings.Save();
+                    _multiplayerManager.CompleteBrowserAuthentication(
+                        _browserAuth.Username, _browserAuth.AccessToken);
+                }
+            }
             
             // Draw nametags above vehicles
             _multiplayerManager.NameTagRenderer?.DrawNameTags();
@@ -137,6 +163,17 @@ namespace KSA.Mods.Multiplayer
 
         private void DrawConnectionSection()
         {
+            if (!_multiplayerManager.IsConnected)
+            {
+                ImGui.TextColored(
+                    new float4(0.4f, 0.85f, 1f, 1f),
+                    "Join a multiplayer server");
+                ImGui.TextWrapped(
+                    "Enter the server address and click Connect. " +
+                    "If required, login opens in your browser.");
+                ImGui.Spacing();
+            }
+
             // Connection Status Indicator
             if (_multiplayerManager.IsConnected)
             {
@@ -155,7 +192,7 @@ namespace KSA.Mods.Multiplayer
             ImGui.Spacing();
             
             // Connection inputs
-            ImGui.Text("Server IP:"); ImGui.SameLine();
+            ImGui.Text("Server address:"); ImGui.SameLine();
             ImGui.SetNextItemWidth(150);
             if (ImGui.InputText("##serverip", _serverIpInput))
             {
@@ -174,29 +211,36 @@ namespace KSA.Mods.Multiplayer
                 }
             }
             
-            ImGui.Text("Name:"); ImGui.SameLine();
-            ImGui.SetNextItemWidth(100);
-            if (ImGui.InputText("##playername", _playerNameInput))
-            {
-                MultiplayerSettings.Current.DefaultPlayerName = _playerNameInput.ToString();
-                MultiplayerSettings.Save();
-            }
-            
-            ImGui.Text("Password:"); ImGui.SameLine();
-            ImGui.SetNextItemWidth(100);
-            if (ImGui.InputText("##password", _passwordInput, ImGuiInputTextFlags.Password))
-            {
-                MultiplayerSettings.Current.ServerPassword = _passwordInput.ToString();
-                MultiplayerSettings.Save();
-            }
+            ImGui.Text(_browserAuth.Status);
+            if (!string.IsNullOrEmpty(_browserAuth.Error))
+                ImGui.TextColored(new float4(1, 0.4f, 0.4f, 1), _browserAuth.Error);
             
             ImGui.Spacing();
             
             // Connection buttons
             if (!_multiplayerManager.IsConnected)
             {
-                if (ImGui.Button("Connect") && ushort.TryParse(_portInput.ToString(), out ushort portNum))
-                    _ = _multiplayerManager.JoinSession(_playerNameInput.ToString(), _serverIpInput.ToString(), portNum, _passwordInput.ToString());
+                if (_browserAuth.IsBusy)
+                {
+                    ImGui.Text("Waiting for browser authentication…");
+                }
+                else if (ImGui.Button("Connect"))
+                {
+                    if (ushort.TryParse(_portInput.ToString(), out ushort port))
+                    {
+                        string provisionalName =
+                            "Authenticating-" + Environment.ProcessId.ToString();
+                        _ = _multiplayerManager.JoinSession(
+                            provisionalName, _serverIpInput.ToString(), port);
+                    }
+                }
+
+                if (_browserAuth.HasSavedLogin)
+                {
+                    ImGui.SameLine();
+                    if (ImGui.Button("Forget saved login"))
+                        _browserAuth.ForgetSavedLogin();
+                }
             }
             else
             {
@@ -684,24 +728,9 @@ namespace KSA.Mods.Multiplayer
         {
             try
             {
-                var kinematicField = typeof(Vehicle).GetField("_lastKinematicStates",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                
-                if (kinematicField == null) return;
-                
-                object? kinematicObj = kinematicField.GetValue(vehicle);
-                if (kinematicObj == null) return;
-                
-                KinematicStates kinematic = (KinematicStates)kinematicObj;
-                
-                // Sync times to prevent "outdated analytic states" error
-                kinematic.Time = stateVectors.StateTime;
-                kinematic.PositionPhys = stateVectors.PositionCci;
-                kinematic.VelocityPhys = stateVectors.VelocityCci;
-                kinematic.PhysFrame = PhysicsFrame.Cci;
-                
-                kinematicField.SetValue(vehicle, kinematic);
-                ModLogger.Log("GOTO", $"Updated KinematicStates.Time to {stateVectors.StateTime.Seconds():F3}s");
+                vehicle.GetPhysicsStatesMutable().UpdateFromAnalytic(
+                    vehicle.Orbit, in stateVectors, vehicle.Body2Cce, vehicle.BodyRates, vehicle.Situation);
+                ModLogger.Log("GOTO", $"Updated physics states to {stateVectors.StateTime.Seconds():F3}s");
             }
             catch (Exception ex)
             {
@@ -715,7 +744,8 @@ namespace KSA.Mods.Multiplayer
             {
                 ImGui.Spacing();
                 ImGui.Text(ModInfo.FullName);
-                ImGui.Text($"Author: {ModInfo.Author}");
+                ImGui.Text($"Current maintainer: {ModInfo.Author}");
+                ImGui.Text($"Originally created by: {ModInfo.OriginalAuthor}");
                 ImGui.Spacing();
                 
                 ImGui.Text("GitHub:");

@@ -215,138 +215,26 @@ namespace KSA.Mods.Multiplayer
                 {
                     _warnedMissingTemplates.Add(data.TemplateId);
                     string alertMsg = $"{playerName} has vessel '{data.TemplateId}' you don't have";
-                    Alert.Create(alertMsg, new byte4(255, 165, 0, 255), 5.0);  // Orange color
+                    TimedAlert.Create(alertMsg, new byte4(255, 165, 0, 255), 5.0);  // Orange color
                     Log($"MISSING TEMPLATE: {alertMsg}");
                 }
                 return;
             }
             
-            // Handle KittenTemplates (EVA astronauts) - use CreateKitten factory method
-            bool isEvaKitten = template is KittenTemplate;
-            KittenTemplate? kittenTemplate = isEvaKitten ? (KittenTemplate)template : null;
-            string? characterId = null;
-            if (isEvaKitten && kittenTemplate != null)
-            {
-                // Get the character ID from the template - this is what we need to pass to CreateKitten
-                characterId = kittenTemplate.Character?.Id;
-                Log($"EVA kitten detected for '{data.TemplateId}' - CharacterId: {characterId ?? "null"}");
-            }
-            
             Vehicle? remoteVehicle = null;
             try
             {
-                // For EVA kittens, we need to handle asset loading issues
-                // The problem is KittenEva constructor creates KittenRenderable which loads assets
-                // We'll use Harmony to bypass the renderable creation for remote vehicles
-                if (isEvaKitten && !string.IsNullOrEmpty(characterId))
-                {
-                    Log($"Creating remote KittenEva for character '{characterId}'");
-                    
-                    // Find ANY existing KittenEva in the universe (we need its working renderable)
-                    KittenEva? existingKitten = null;
-                    foreach (Vehicle v in Universe.CurrentSystem.Vehicles.GetList())
-                    {
-                        if (v is KittenEva eva && v.Id != vehicleId)
-                        {
-                            Log($"Found existing KittenEva: {v.Id}");
-                            existingKitten = eva;
-                            break;
-                        }
-                    }
-                    
-                    if (existingKitten == null)
-                    {
-                        Log($"ERROR: No existing KittenEva found in universe - cannot create remote EVA");
-                    }
-                    else
-                    {
-                        Log($"Using renderable from existing KittenEva '{existingKitten.Id}'");
-                        
-                        // Get the existing renderable using reflection
-                        var renderableField = typeof(KittenEva).GetField("_renderable", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                        var existingRenderable = renderableField?.GetValue(existingKitten);
-                        
-                        if (existingRenderable != null)
-                        {
-                            Log($"Got existing renderable, marking next KittenEva as remote...");
-                            
-                            // Mark that we're creating a remote vehicle so our Harmony patch can skip renderable creation
-                            _creatingRemoteKittenEva = true;
-                            _existingRenderableForRemote = existingRenderable;
-                            
-                            try
-                            {
-                                // Create orbit first
-                                SimTime senderTime = new SimTime(data.SenderStateTimeSeconds);
-                                Orbit orbit = Orbit.CreateFromStateCci(parentCelestial, senderTime, 
-                                    data.TargetPosition, data.TargetVelocity, FlightPlan.FirstPatchColor);
-                                
-                                // Get template from existing kitten
-                                var templateField = typeof(KittenEva).GetField("_template", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                                var existingTemplate = templateField?.GetValue(existingKitten) as KittenTemplate;
-                                
-                                if (existingTemplate != null)
-                                {
-                                    // Create the KittenEva - our Harmony patch will inject the existing renderable
-                                    remoteVehicle = new KittenEva(Universe.CurrentSystem, existingTemplate, parent, vehicleId);
-                                    
-                                    Log($"KittenEva created for {vehicleId}");
-                                    
-                                    // Add to parent and set flight plan
-                                    parent.Children.Add(remoteVehicle);
-                                    var flightPlan = new FlightPlan(orbit, new KeyHash((uint)vehicleId.GetHashCode()));
-                                    remoteVehicle.SetFlightPlan(flightPlan);
-                                    remoteVehicle.UpdatePerFrameData();
-                                }
-                                else
-                                {
-                                    Log($"ERROR: Could not get template from existing KittenEva");
-                                }
-                            }
-                            finally
-                            {
-                                _creatingRemoteKittenEva = false;
-                                _existingRenderableForRemote = null;
-                            }
-                        }
-                        else
-                        {
-                            Log($"ERROR: Could not extract renderable from existing KittenEva");
-                        }
-                    }
-                }
-                else
-                {
-                    remoteVehicle = template.CreateInto(Universe.CurrentSystem, parent, vehicleId);
-                    Log($"CreateInto succeeded for {vehicleId}");
-                
-                    // Create parts from template
-                    if (template.RootPartInstance != null)
-                    {
-                        Part rootPart = new Part(template.RootPartInstance, remoteVehicle);
-                        remoteVehicle.Parts = new PartTree(rootPart);
-                        
-                        foreach (Part part in remoteVehicle.Parts.Parts)
-                        {
-                            part.SetVehicle(remoteVehicle);
-                            part.Tree = remoteVehicle.Parts;
-                        }
-                        
-                        remoteVehicle.UpdateVehicleConfiguration(isEditorUpdate: false);
-                        Log($"Created parts for {vehicleId}: {remoteVehicle.Parts.Parts.Count} parts");
-                    }
-                    
-                    // Add to parent's Children list for rendering
-                    parent.Children.Add(remoteVehicle);
-                    
-                    // Create initial orbit
-                    SimTime senderTime = new SimTime(data.SenderStateTimeSeconds);
-                    Orbit orbit = Orbit.CreateFromStateCci(parentCelestial, senderTime, 
-                        data.TargetPosition, data.TargetVelocity, remoteVehicle.OrbitColor);
-                    var flightPlan = new FlightPlan(orbit, new KeyHash((uint)vehicleId.GetHashCode()));
-                    remoteVehicle.SetFlightPlan(flightPlan);
-                    remoteVehicle.UpdatePerFrameData();
-                }
+                // The current KSA factory creates normal craft and EVA kittens, builds
+                // their part tree, and registers them with the system and parent.
+                remoteVehicle = template.CreateInto(Universe.CurrentSystem, parentCelestial, vehicleId);
+                Log($"CreateInto succeeded for {vehicleId}");
+
+                SimTime senderTime = new SimTime(data.SenderStateTimeSeconds);
+                Orbit orbit = Orbit.CreateFromStateCci(parentCelestial, senderTime,
+                    data.TargetPosition, data.TargetVelocity, remoteVehicle.OrbitColor);
+                var flightPlan = new FlightPlan(orbit, new KeyHash((uint)vehicleId.GetHashCode()));
+                remoteVehicle.SetFlightPlan(flightPlan);
+                remoteVehicle.UpdatePerFrameData();
                 
                 // Register as remote vehicle (for physics exclusion)
                 VehiclePatches.RegisterRemoteVehicle(remoteVehicle, data.OwnerName);
@@ -371,7 +259,6 @@ namespace KSA.Mods.Multiplayer
                 {
                     try
                     {
-                        parent.Children.Remove(remoteVehicle);
                         Universe.CurrentSystem?.Deregister(remoteVehicle);
                         // Don't call Dispose() - it might crash
                     }
@@ -408,19 +295,6 @@ namespace KSA.Mods.Multiplayer
         {
             if (!_remoteVehicles.TryGetValue(key, out Vehicle? vehicle))
                 return;
-            
-            // Remove from parent's Children list
-            if (Universe.CurrentSystem != null)
-            {
-                foreach (var astro in Universe.CurrentSystem.All.GetList())
-                {
-                    if (astro.Children.Contains(vehicle))
-                    {
-                        astro.Children.Remove(vehicle);
-                        break;
-                    }
-                }
-            }
             
             VehiclePatches.UnregisterRemoteVehicle(vehicle);
             Universe.CurrentSystem?.Deregister(vehicle);

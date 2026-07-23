@@ -28,6 +28,24 @@ namespace KSA.Multiplayer.DedicatedServer
         
         [JsonPropertyName("password")]
         public string Password { get; set; } = "";
+
+        [JsonPropertyName("requireOidc")]
+        public bool RequireOidc { get; set; } = true;
+
+        [JsonPropertyName("oidcUserInfoEndpoint")]
+        public string OidcUserInfoEndpoint { get; set; } = "https://auth.example.com/api/oidc/userinfo";
+
+        [JsonPropertyName("oidcAllowedGroups")]
+        public string[] OidcAllowedGroups { get; set; } = ["ksa-players"];
+
+        [JsonPropertyName("oidcIssuer")]
+        public string OidcIssuer { get; set; } = "https://auth.example.com";
+
+        [JsonPropertyName("oidcClientId")]
+        public string OidcClientId { get; set; } = "ksa-multiplayer";
+
+        [JsonPropertyName("oidcDisplayName")]
+        public string OidcDisplayName { get; set; } = "LLDAP";
         
         [JsonIgnore]
         public HashSet<string> BannedIPs { get; private set; } = new();
