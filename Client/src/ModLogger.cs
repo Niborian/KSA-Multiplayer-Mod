@@ -1,13 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 
 namespace KSA.Mods.Multiplayer
 {
     /// <summary>
     /// Centralized logging for the multiplayer mod.
-    /// Logs are stored in a "logs" subdirectory next to the mod DLL.
+    /// Logs are stored in the user's writable local application-data folder.
     /// Log filenames include the player name for easy identification.
     /// 
     /// Log files per our architecture:
@@ -59,13 +58,13 @@ namespace KSA.Mods.Multiplayer
                     {
                         if (_logDirectory == null)
                         {
-                            string? assemblyLocation = Assembly.GetExecutingAssembly().Location;
-                            string? modDirectory = Path.GetDirectoryName(assemblyLocation);
-                            
-                            if (string.IsNullOrEmpty(modDirectory))
-                                modDirectory = Environment.CurrentDirectory;
-                            
-                            _logDirectory = Path.Combine(modDirectory, "logs");
+                            string localAppData = Environment.GetFolderPath(
+                                Environment.SpecialFolder.LocalApplicationData);
+                            if (string.IsNullOrEmpty(localAppData))
+                                localAppData = Environment.CurrentDirectory;
+
+                            _logDirectory = Path.Combine(
+                                localAppData, "KSA-Multiplayer", "logs");
                             
                             try
                             {

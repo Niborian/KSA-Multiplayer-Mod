@@ -867,7 +867,11 @@ namespace KSA.Multiplayer.DedicatedServer
 
         private void BroadcastPlayersUpdate()
         {
-            var msg = new PlayersUpdateMessage(CreatePlayerList());
+            var msg = new PlayerRosterMessage(
+                _players.Where(player => IsAuthenticated(player.Key))
+                    .Select(player => player.Value.Name)
+                    .OrderBy(name => name)
+                    .ToArray());
             BroadcastToAll(msg.Serialise());
         }
 

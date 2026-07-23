@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Brutal.Logging;
+using KSA.Mods.Multiplayer.Messages;
 using KSA.Networking;
 using KSA.Networking.Messages;
 
@@ -18,6 +19,8 @@ namespace KSA.Mods.Multiplayer
         public event Action? OnDisconnected;
         
         private Dictionary<ClientId, string> _trackedPlayers;
+        private HashSet<string> _serverRoster = new(StringComparer.OrdinalIgnoreCase);
+        private bool _hasServerRoster;
         private bool _isDisposed;
         
         public bool IsOnline => Network.IsOnline;
@@ -28,6 +31,7 @@ namespace KSA.Mods.Multiplayer
         public NetworkManager()
         {
             _trackedPlayers = new Dictionary<ClientId, string>();
+            NetworkPatches.OnPlayerRosterReceived += OnPlayerRosterReceived;
         }
         
         public async Task<NetworkSession.StartNetworkResult> JoinGame(string serverAddress, int port, string playerName, CancellationToken cancellationToken = default)
@@ -38,6 +42,8 @@ namespace KSA.Mods.Multiplayer
             
             if (result == NetworkSession.StartNetworkResult.Success)
             {
+                _hasServerRoster = false;
+                _serverRoster.Clear();
                 InitializePlayerTracking();
                 OnJoinedGame?.Invoke();
             }
@@ -60,15 +66,33 @@ namespace KSA.Mods.Multiplayer
             }
             
             Network.Tick();
-            CheckPlayerChanges();
+            if (!_hasServerRoster)
+                CheckPlayerChanges();
         }
         
         public void Disconnect()
         {
-            if (!IsOnline) return;
-            Network.Shutdown();
+            if (IsOnline)
+                Network.Shutdown();
             _trackedPlayers.Clear();
+            _serverRoster.Clear();
+            _hasServerRoster = false;
             OnDisconnected?.Invoke();
+        }
+
+        private void OnPlayerRosterReceived(PlayerRosterMessage message)
+        {
+            var current = new HashSet<string>(
+                message.PlayerNames ?? Array.Empty<string>(),
+                StringComparer.OrdinalIgnoreCase);
+            foreach (string player in current)
+                if (!_serverRoster.Contains(player))
+                    OnPlayerConnected?.Invoke(player);
+            foreach (string player in _serverRoster)
+                if (!current.Contains(player))
+                    OnPlayerDisconnected?.Invoke(player);
+            _serverRoster = current;
+            _hasServerRoster = true;
         }
         
         private void InitializePlayerTracking()
@@ -103,6 +127,8 @@ namespace KSA.Mods.Multiplayer
         
         public List<string> GetPlayerNames()
         {
+            if (_hasServerRoster)
+                return _serverRoster.OrderBy(name => name).ToList();
             if (!Players.HasPlayers || Players.All == null)
                 return new List<string>();
             return Players.All
@@ -111,7 +137,7 @@ namespace KSA.Mods.Multiplayer
                 .ToList();
         }
         
-        public int GetPlayerCount() => Players.Count;
+        public int GetPlayerCount() => _hasServerRoster ? _serverRoster.Count : Players.Count;
         
         public void SendMessageToAll(GameMessage message)
         {
@@ -127,6 +153,7 @@ namespace KSA.Mods.Multiplayer
         public void Dispose()
         {
             if (_isDisposed) return;
+            NetworkPatches.OnPlayerRosterReceived -= OnPlayerRosterReceived;
             Disconnect();
             _isDisposed = true;
         }
