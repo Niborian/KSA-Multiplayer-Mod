@@ -16,13 +16,14 @@ namespace KSA.Mods.Multiplayer
         private ImInputString _passwordInput = new ImInputString(64, "");
         private ImInputString _chatInput = new ImInputString(256, "");
         private ImInputString _teleportDistanceInput = new ImInputString(32, "100");
-        private double _lastUpdateTime = 0;
+        private ImInputString _companyNameInput = new ImInputString(64, "");
         private readonly BrowserAuthManager _browserAuth = new BrowserAuthManager();
         private bool _connectAfterAuthentication;
         
         // UI State
         private int _selectedTeleportPlayer = 0;
         private int _selectedSyncPlayer = 0;
+        private int _selectedCompany = 0;
         private List<string> _chatMessages = new List<string>();
         private const int MAX_CHAT_MESSAGES = 50;
         
@@ -64,11 +65,6 @@ namespace KSA.Mods.Multiplayer
         
         public override void DrawContent(Viewport viewport)
         {
-            double currentTime = Universe.GetElapsedSimTime().Seconds();
-            double deltaTime = _lastUpdateTime == 0 ? 0.016 : currentTime - _lastUpdateTime;
-            _lastUpdateTime = currentTime;
-            _multiplayerManager.Update(deltaTime);
-
             if (_connectAfterAuthentication && !_browserAuth.IsBusy)
             {
                 _connectAfterAuthentication = false;
@@ -105,6 +101,8 @@ namespace KSA.Mods.Multiplayer
             {
                 ImGui.Separator();
                 DrawPlayerList();
+                ImGui.Separator();
+                DrawCompanySection();
                 ImGui.Separator();
                 DrawChatSection();
                 ImGui.Separator();
@@ -177,7 +175,10 @@ namespace KSA.Mods.Multiplayer
             // Connection Status Indicator
             if (_multiplayerManager.IsConnected)
             {
-                ImGui.TextColored(new float4(0, 1, 0, 1), "● CONNECTED");
+                if (_multiplayerManager.IsWorldReady)
+                    ImGui.TextColored(new float4(0, 1, 0, 1), "● CONNECTED");
+                else
+                    ImGui.TextColored(new float4(1, 0.8f, 0, 1), "● AUTHENTICATING");
                 ImGui.SameLine();
                 if (_multiplayerManager.IsHost)
                     ImGui.TextColored(new float4(1, 0.8f, 0, 1), "(HOST)");
@@ -265,8 +266,11 @@ namespace KSA.Mods.Multiplayer
                 
                 // Player name with indicators
                 string displayName = player;
+                string? companyName = _multiplayerManager.CompanyManager?.GetCompanyName(player);
                 if (player == localPlayer)
                     displayName += " (You)";
+                if (!string.IsNullOrEmpty(companyName))
+                    displayName += $" [{companyName}]";
                 if (isPlayerHost)
                     displayName = "★ " + displayName;
                 
@@ -299,6 +303,72 @@ namespace KSA.Mods.Multiplayer
                     }
                 }
             }
+        }
+
+        private void DrawCompanySection()
+        {
+            CompanyManager? companies = _multiplayerManager.CompanyManager;
+            if (companies == null || !_multiplayerManager.IsWorldReady)
+                return;
+
+            ImGui.Text("Company:");
+            string current = companies.IsSolo
+                ? $"{companies.CurrentCompanyName} (Solo)"
+                : companies.CurrentCompanyName;
+            ImGui.Text($"  Current: {current}");
+            if (companies.IsOwner && !companies.IsSolo)
+            {
+                ImGui.SameLine();
+                ImGui.TextColored(new float4(0.4f, 0.85f, 1f, 1f), "(Owner)");
+            }
+
+            if (!string.IsNullOrWhiteSpace(companies.StatusMessage))
+                ImGui.TextWrapped(companies.StatusMessage);
+
+            ImGui.SetNextItemWidth(180);
+            ImGui.InputText("##companyname", _companyNameInput);
+            ImGui.SameLine();
+            if (ImGui.Button("Create company") &&
+                !string.IsNullOrWhiteSpace(_companyNameInput.ToString()))
+            {
+                companies.Create(_companyNameInput.ToString());
+                _companyNameInput.Clear();
+            }
+
+            if (companies.Companies.Count > 0)
+            {
+                if (_selectedCompany >= companies.Companies.Count)
+                    _selectedCompany = 0;
+                CompanyManager.CompanyInfo selected = companies.Companies[_selectedCompany];
+                string preview = $"{selected.Name} ({selected.MemberCount})";
+                ImGui.SetNextItemWidth(180);
+                if (ImGui.BeginCombo("##companypicker", preview))
+                {
+                    for (int i = 0; i < companies.Companies.Count; i++)
+                    {
+                        CompanyManager.CompanyInfo company = companies.Companies[i];
+                        bool isSelected = i == _selectedCompany;
+                        if (ImGui.Selectable(
+                            $"{company.Name} ({company.MemberCount})", isSelected))
+                            _selectedCompany = i;
+                        if (isSelected)
+                            ImGui.SetItemDefaultFocus();
+                    }
+                    ImGui.EndCombo();
+                }
+                ImGui.SameLine();
+                if (ImGui.Button("Join company"))
+                    companies.Join(companies.Companies[_selectedCompany].Id);
+            }
+
+            if (!companies.IsSolo)
+            {
+                if (ImGui.Button("Leave and go solo"))
+                    companies.GoSolo();
+            }
+            ImGui.SameLine();
+            if (ImGui.SmallButton("Refresh companies"))
+                companies.Refresh();
         }
 
         private void DrawChatSection()
@@ -655,29 +725,19 @@ namespace KSA.Mods.Multiplayer
             // Find the target player's remote vehicle data
             var remoteVehicles = syncManager.GetRemoteVehicles();
             EventSyncManager.RemoteVehicleData? targetData = null;
-            string targetKey = "";
             
             foreach (var kvp in remoteVehicles)
             {
-                if (kvp.Value.OwnerName == targetPlayer)
+                if (kvp.Value.OwnerName == targetPlayer &&
+                    (targetData == null || kvp.Value.LastUpdate > targetData.LastUpdate))
                 {
                     targetData = kvp.Value;
-                    targetKey = kvp.Key;
-                    break;
                 }
             }
             
             if (targetData == null)
             {
                 ModLogger.Log("GOTO", $"ERROR: Could not find vehicle data for {targetPlayer}");
-                return;
-            }
-            
-            // Get the actual remote vehicle object to get its CURRENT rendered position
-            Vehicle? remoteVehicle = vehicleRenderer.GetRemoteVehicle(targetKey);
-            if (remoteVehicle == null)
-            {
-                ModLogger.Log("GOTO", $"ERROR: Remote vehicle object not found for {targetKey}");
                 return;
             }
             
@@ -739,7 +799,7 @@ namespace KSA.Mods.Multiplayer
                 SimTime senderTime = new SimTime(targetData.SenderStateTimeSeconds);
                 Orbit targetOrbit = Orbit.CreateFromStateCci(
                     parent, senderTime, targetData.TargetPosition,
-                    targetData.TargetVelocity, remoteVehicle.OrbitColor);
+                    targetData.TargetVelocity, localVehicle.OrbitColor);
                 StateVectors targetState = targetOrbit.GetStateVectorsAt(localTime);
                 targetPos = targetState.PositionCci;
                 targetVel = targetState.VelocityCci;
@@ -752,12 +812,36 @@ namespace KSA.Mods.Multiplayer
             // physics state together. SetFlightPlan alone only moved the orbit.
             Orbit orbit = Orbit.CreateFromStateCci(parent, localTime, offsetPos, targetVel, localVehicle.OrbitColor);
             localVehicle.Teleport(orbit, null, null);
+            UpdateVehicleKinematicStates(localVehicle, orbit.StateVectors);
             localVehicle.UpdatePerFrameData();
+            Universe.CurrentSystem?.UpdatePerFrameData();
+
+            localVehicle.GetPhysicsStatesMutable().GetStatesCci(
+                out double3 actualPosition, out _, out _);
+            double teleportError = (actualPosition - offsetPos).Length();
+            if (teleportError > Math.Max(25.0, distance * 2.0))
+            {
+                ModLogger.Log("GOTO",
+                    $"Native teleport verification failed by {teleportError:F1}m; applying analytic fallback");
+                localVehicle.SetFlightPlan(
+                    new FlightPlan(orbit, new KeyHash((uint)localVehicle.Id.GetHashCode())));
+                UpdateVehicleKinematicStates(localVehicle, orbit.StateVectors);
+                localVehicle.UpdatePerFrameData();
+                Universe.CurrentSystem?.UpdatePerFrameData();
+                localVehicle.GetPhysicsStatesMutable().GetStatesCci(
+                    out actualPosition, out _, out _);
+                teleportError = (actualPosition - offsetPos).Length();
+            }
+
+            if (teleportError > Math.Max(25.0, distance * 2.0))
+                throw new InvalidOperationException(
+                    $"KSA kept the ship {teleportError:F0} m from the requested destination.");
             
             ModLogger.Log("GOTO", $"SUCCESS: Teleported to {targetPlayer} at {distance}m distance");
             ModLogger.Log("GOTO", $"  Target pos: ({targetPos.X:F0},{targetPos.Y:F0},{targetPos.Z:F0})");
             ModLogger.Log("GOTO", $"  New pos: ({offsetPos.X:F0},{offsetPos.Y:F0},{offsetPos.Z:F0})");
             ModLogger.Log("GOTO", $"  State time: {localTime.Seconds():F3}s");
+            ModLogger.Log("GOTO", $"  Verified error: {teleportError:F2}m");
             
             // Force remote vehicle to resync visual to network position
             targetData.SituationChanged = true;

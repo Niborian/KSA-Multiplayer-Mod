@@ -13,7 +13,7 @@ Multiplayer mod for Kitten Space Agency v3103+
 ## Installation
 
 ### Option 1: Installer (Recommended)
-1. Run `KSA-Multiplayer-Setup-v0.3.8-beta.1.exe`.
+1. Run `KSA-Multiplayer-Setup-v0.4.0-beta.1.exe`.
 2. Select your KSA installation folder.
 3. Start the game using the **KSA with Mods** desktop shortcut.
 
@@ -139,7 +139,21 @@ KSA-Multiplayer-Package/
 
 ## Version History
 
-### v0.3.8 (Current)
+### v0.4.0 (Current)
+
+- Starts every server run with an empty authoritative multiplayer universe
+- Replays all shared ship designs and positions to late joiners
+- Keeps multiple ships visible when owners switch vessels or disconnect
+- Removes destroyed vessels explicitly from the shared universe
+- Waits for confirmed browser authentication before publishing world state
+- Uses reliable design/lifecycle messages and sequenced live position packets
+- Adds persistent solo companies plus create, join, leave, and company time-sync flows
+- Stores company membership in the server's persistent `logs/companies.json`
+- Uses a local proxy model when another player's exact craft template is unavailable
+- Verifies teleport completion and applies a safe analytic fallback when necessary
+- Runs networking exactly once per frame, independent of the Multiplayer window
+
+### v0.3.8
 
 - Uses KSA's native teleport path for both orbital and surface vehicles
 - Sends live physics coordinates instead of stale analytic surface positions

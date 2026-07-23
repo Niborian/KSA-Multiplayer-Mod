@@ -202,8 +202,17 @@ namespace KSA.Mods.Multiplayer
             var existingAstro = Universe.CurrentSystem.Get(vehicleId);
             if (existingAstro != null)
             {
-                // Vehicle already exists - just skip, don't try to delete (causes crashes)
-                Log($"Vehicle {vehicleId} already exists in Universe - skipping this frame");
+                if (existingAstro is Vehicle existingVehicle)
+                {
+                    Log($"Recovering existing Universe vehicle {vehicleId}");
+                    VehiclePatches.RegisterRemoteVehicle(existingVehicle, data.OwnerName, key);
+                    _remoteVehicles[key] = existingVehicle;
+                    AttachInterpolationState(key, data, existingVehicle);
+                }
+                else
+                {
+                    Log($"Universe id collision for non-vehicle {vehicleId}");
+                }
                 return;
             }
             
@@ -223,15 +232,21 @@ namespace KSA.Mods.Multiplayer
             
             if (template == null)
             {
-                // Template doesn't exist - show alert (only once per template)
+                // Locally-created designs may not exist in another player's
+                // ModLibrary. Use their current craft as a visible proxy until
+                // full part-tree serialization is available.
+                template = Program.ControlledVehicle?.BodyTemplate as VehicleTemplate;
                 if (!_warnedMissingTemplates.Contains(data.TemplateId))
                 {
                     _warnedMissingTemplates.Add(data.TemplateId);
-                    string alertMsg = $"{playerName} has vessel '{data.TemplateId}' you don't have";
+                    string alertMsg = template == null
+                        ? $"{playerName} has vessel '{data.TemplateId}' you don't have"
+                        : $"Using a local proxy model for {playerName}'s ship";
                     TimedAlert.Create(alertMsg, new byte4(255, 165, 0, 255), 5.0);  // Orange color
                     Log($"MISSING TEMPLATE: {alertMsg}");
                 }
-                return;
+                if (template == null)
+                    return;
             }
             
             Vehicle? remoteVehicle = null;
@@ -242,21 +257,32 @@ namespace KSA.Mods.Multiplayer
                 remoteVehicle = template.CreateInto(Universe.CurrentSystem, parentCelestial, vehicleId);
                 Log($"CreateInto succeeded for {vehicleId}");
 
-                SimTime senderTime = new SimTime(data.SenderStateTimeSeconds);
-                Orbit orbit = Orbit.CreateFromStateCci(parentCelestial, senderTime,
-                    data.TargetPosition, data.TargetVelocity, remoteVehicle.OrbitColor);
-                var flightPlan = new FlightPlan(orbit, new KeyHash((uint)vehicleId.GetHashCode()));
-                remoteVehicle.SetFlightPlan(flightPlan);
+                SimTime localTime = Universe.GetElapsedSimTime();
+                double3 positionCci = data.TargetPosition;
+                double3 velocityCci = data.TargetVelocity;
+                if (data.LastSituation >= 2 && data.TargetPositionCcf.Length() > 1)
+                {
+                    doubleQuat ccf2Cci = parentCelestial.GetCcf2Cci(localTime);
+                    positionCci = data.TargetPositionCcf.Transform(ccf2Cci);
+                    double3 omega = new double3(0, 0, parentCelestial.GetAngularVelocity());
+                    velocityCci = data.TargetVelocityCcf.Transform(ccf2Cci) +
+                        double3.Cross(omega, positionCci);
+                }
+
+                Orbit orbit = Orbit.CreateFromStateCci(parentCelestial, localTime,
+                    positionCci, velocityCci, remoteVehicle.OrbitColor);
+                remoteVehicle.Teleport(orbit, null, null);
                 remoteVehicle.UpdatePerFrameData();
                 
                 // Register as remote vehicle (for physics exclusion)
-                VehiclePatches.RegisterRemoteVehicle(remoteVehicle, data.OwnerName);
+                VehiclePatches.RegisterRemoteVehicle(remoteVehicle, data.OwnerName, key);
                 
                 _remoteVehicles[key] = remoteVehicle;
             }
             catch (Exception ex)
             {
-                Log($"CREATION FAILED for {vehicleId}: {ex.Message}");
+                ModLogger.LogAlways(LogName,
+                    $"CREATION FAILED for {vehicleId}: {ex}");
                 if (ex.InnerException != null)
                 {
                     Log($"Inner Exception: {ex.InnerException.Message}");
@@ -280,7 +306,15 @@ namespace KSA.Mods.Multiplayer
                 return;
             }
             
-            // Create interpolation state
+            AttachInterpolationState(key, data, remoteVehicle);
+
+            ModLogger.LogAlways(LogName,
+                $"CREATED {vehicleId} for {data.OwnerName} with shared-world interpolation");
+        }
+
+        private void AttachInterpolationState(
+            string key, EventSyncManager.RemoteVehicleData data, Vehicle remoteVehicle)
+        {
             if (!_currentUpdates.ContainsKey(key))
             {
                 var update = new VesselPositionUpdate
@@ -289,8 +323,11 @@ namespace KSA.Mods.Multiplayer
                     ParentBodyId = data.ParentBodyId ?? "Earth",
                     PositionCci = data.TargetPosition,
                     VelocityCci = data.TargetVelocity,
+                    PositionCcf = data.TargetPositionCcf,
+                    VelocityCcf = data.TargetVelocityCcf,
                     Orientation = data.TargetOrientation,
                     GameTimeStamp = data.SenderStateTimeSeconds,
+                    ArrivalTimeSeconds = VesselPositionUpdate.GetMonotonicSeconds(),
                     Situation = data.LastSituation,
                     Vessel = remoteVehicle
                 };
@@ -300,8 +337,6 @@ namespace KSA.Mods.Multiplayer
             {
                 _currentUpdates[key].Vessel = remoteVehicle;
             }
-            
-            Log($"CREATED {vehicleId} with LMP-style interpolation");
         }
         
         private void DestroyRemoteVehicle(string key)

@@ -31,6 +31,9 @@ namespace KSA.Multiplayer.DedicatedServer
         private const byte MSG_ID_SYSTEM_CHECK = 204;
         private const byte MSG_ID_SERVER_HEARTBEAT = 205;
         private const byte MSG_ID_PASSWORD_AUTH = 206;
+        private const byte MSG_ID_AUTH_STATUS = 208;
+        private const byte MSG_ID_COMPANY_COMMAND = 209;
+        private const byte MSG_ID_VEHICLE_REMOVE = 211;
         
         private const int HEARTBEAT_INTERVAL_MS = 3000;
         private DateTime _lastHeartbeatTime = DateTime.MinValue;
@@ -42,8 +45,11 @@ namespace KSA.Multiplayer.DedicatedServer
         
         // Password authentication tracking
         private readonly Dictionary<ClientId, DateTime> _pendingAuth = new();
+        private readonly HashSet<ClientId> _authenticatedClients = new();
+        private readonly WorldStateStore _worldState = new();
+        private readonly CompanyRegistry _companies = new();
         private const double AUTH_TIMEOUT_SECONDS = 660.0;
-        
+
         // Console input handling
         private Thread? _consoleThread;
 
@@ -66,7 +72,7 @@ namespace KSA.Multiplayer.DedicatedServer
             _instance = RakNetLibrary.CreateInstance();
             _instanceCreated = true;
             
-            var socketDescriptor = new SocketDescriptor(null, (ushort)_config.Port);
+            var socketDescriptor = new SocketDescriptor(null!, (ushort)_config.Port);
             var result = _instance.Startup((ushort)_config.MaxPlayers, 
                 new Span<SocketDescriptor>(ref socketDescriptor), -99999);
             
@@ -400,16 +406,29 @@ namespace KSA.Multiplayer.DedicatedServer
                 case MSG_ID_PASSWORD_AUTH:
                     HandlePasswordAuth(senderId, payload);
                     break;
+
+                case MSG_ID_COMPANY_COMMAND:
+                    if (IsAuthenticated(senderId))
+                        HandleCompanyCommand(senderId, payload);
+                    break;
+
+                case MSG_ID_VEHICLE_REMOVE:
+                    if (IsAuthenticated(senderId))
+                        HandleVehicleRemove(senderId, payload, packet->Data, (int)packet->Length);
+                    break;
                     
                 case MSG_ID_KSA_CHAT_REQUEST:
                 case MSG_ID_KSA_CHAT_DISPLAY:
                 case MSG_ID_MULTIPLAYER_CHAT:
-                case MSG_ID_VEHICLE_DESIGN:
                 case MSG_ID_ORBIT_SYNC:
                 case MSG_ID_TIME_SYNC:
-                    // Only relay if client is authenticated (or no password required)
-                    if (!_pendingAuth.ContainsKey(senderId))
+                    if (IsAuthenticated(senderId))
                         RelayToOthers(senderId, packet->Data, (int)packet->Length);
+                    break;
+
+                case MSG_ID_VEHICLE_DESIGN:
+                    if (IsAuthenticated(senderId))
+                        HandleVehicleDesign(senderId, payload, packet->Data, (int)packet->Length);
                     break;
                     
                 case MSG_ID_VEHICLE_STATE:
@@ -427,19 +446,109 @@ namespace KSA.Multiplayer.DedicatedServer
                         catch { /* Ignore deserialization errors */ }
                     }
                     
-                    // Relay to other players
-                    if (!_pendingAuth.ContainsKey(senderId))
-                        RelayToOthers(senderId, packet->Data, (int)packet->Length);
+                    if (IsAuthenticated(senderId))
+                        HandleVehicleState(senderId, payload, packet->Data, (int)packet->Length);
                     break;
             }
+        }
+
+        private bool IsAuthenticated(ClientId clientId) =>
+            _authenticatedClients.Contains(clientId);
+
+        private unsafe void HandleVehicleDesign(
+            ClientId senderId, ReadOnlySpan<byte> payload, byte* packetData, int packetLength)
+        {
+            try
+            {
+                var message = GameMessage.Deserialise<VehicleDesignSyncMessage>(payload);
+                if (message == null || !ValidateVehicleOwner(senderId, message.OwnerPlayerName))
+                    return;
+
+                _worldState.SetDesign(
+                    message.OwnerPlayerName, message.VehicleId,
+                    new ReadOnlySpan<byte>(packetData, packetLength).ToArray());
+                ServerLogger.Log(
+                    $"World design cached: {message.OwnerPlayerName}/{message.VehicleId} template={message.TemplateId}");
+                RelayToOthers(senderId, packetData, packetLength);
+            }
+            catch (Exception ex)
+            {
+                ServerLogger.Log($"Vehicle design rejected: {ex.Message}");
+            }
+        }
+
+        private unsafe void HandleVehicleState(
+            ClientId senderId, ReadOnlySpan<byte> payload, byte* packetData, int packetLength)
+        {
+            try
+            {
+                var message = GameMessage.Deserialise<VehicleStateMessage>(payload);
+                if (message == null || !ValidateVehicleOwner(senderId, message.OwnerPlayerName))
+                    return;
+
+                _worldState.SetState(
+                    message.OwnerPlayerName, message.VehicleId,
+                    new ReadOnlySpan<byte>(packetData, packetLength).ToArray());
+                RelayToOthers(
+                    senderId, packetData, packetLength,
+                    PacketReliability.UnreliableSequenced, 1);
+            }
+            catch (Exception ex)
+            {
+                ServerLogger.Log($"Vehicle state rejected: {ex.Message}");
+            }
+        }
+
+        private bool ValidateVehicleOwner(ClientId senderId, string claimedOwner)
+        {
+            if (_players.TryGetValue(senderId, out PlayerInfo? player) &&
+                player.Name.Equals(claimedOwner, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            ServerLogger.Log(
+                $"Rejected vehicle packet with mismatched owner '{claimedOwner}' from {senderId}");
+            return false;
+        }
+
+        private unsafe void HandleVehicleRemove(
+            ClientId senderId, ReadOnlySpan<byte> payload, byte* packetData, int packetLength)
+        {
+            var message = GameMessage.Deserialise<VehicleRemoveMessage>(payload);
+            if (message == null || !ValidateVehicleOwner(senderId, message.OwnerPlayerName))
+                return;
+
+            _worldState.Remove(message.OwnerPlayerName, message.VehicleId);
+            RelayToOthers(senderId, packetData, packetLength);
+            ServerLogger.Log(
+                $"World vehicle removed: {message.OwnerPlayerName}/{message.VehicleId}");
+        }
+
+        private void SendWorldSnapshot(ClientId targetId)
+        {
+            string targetName = _players.TryGetValue(targetId, out PlayerInfo? target)
+                ? target.Name
+                : string.Empty;
+            IReadOnlyList<byte[]> packets = _worldState.GetSnapshotPackets(
+                targetName, out int designs, out int states);
+            foreach (byte[] packet in packets)
+                SendTo(targetId, packet);
+
+            ServerLogger.Log(
+                $"World snapshot sent to {_players.GetValueOrDefault(targetId)?.Name}: " +
+                $"{designs} designs, {states} states");
         }
 
         private unsafe void HandleJoinRequest(ClientId senderId, ReadOnlySpan<byte> payload, Packet* packet)
         {
             try
             {
-                var request = GameMessage.Deserialise<JoinGameRequestMessage>(payload);
-                var playerName = request.PlayerInfo.Name;
+                var request = GameMessage.Deserialise<JoinGameRequestMessage>(payload)
+                    ?? throw new InvalidDataException("Join request was empty.");
+                var playerInfo = request.PlayerInfo
+                    ?? throw new InvalidDataException("Join request had no player information.");
+                var playerName = playerInfo.Name;
                 
                 // Get player IP
                 var address = packet->SystemAddress;
@@ -507,8 +616,8 @@ namespace KSA.Multiplayer.DedicatedServer
                 ServerLogger.Log($"Player joined: {playerName} ({ip})");
                 ServerConsole.PlayerJoin(playerName);
                 
-                // Broadcast updated player list
-                BroadcastPlayersUpdate();
+                if (!passwordRequired)
+                    CompleteAuthentication(senderId, playerName);
             }
             catch (Exception ex)
             {
@@ -544,14 +653,12 @@ namespace KSA.Multiplayer.DedicatedServer
                 if (authenticated)
                 {
                     if (_players.TryGetValue(senderId, out var authenticatedPlayer))
-                    {
                         authenticatedPlayer.SetName(authenticatedName);
-                        BroadcastPlayersUpdate();
-                    }
-                    _pendingAuth.Remove(senderId);
-                    ServerConsole.Success($"Player {authenticatedName} authenticated successfully");
-                    ServerLogger.Log(
-                        $"Player authenticated: {playerName} -> {authenticatedName}");
+
+                    CompleteAuthentication(senderId, authenticatedName);
+                    ServerConsole.Success(
+                        $"Player {authenticatedName} authenticated successfully");
+                    ServerLogger.Log($"Player authenticated: {playerName} -> {authenticatedName}");
                 }
                 else
                 {
@@ -559,8 +666,8 @@ namespace KSA.Multiplayer.DedicatedServer
                     ServerConsole.Warning($"Authentication failed for {playerName} - kicking");
                     ServerLogger.Log($"Authentication failed for {playerName}");
                     
-                    var kickMsg = new DisplayChatMessage("[Server] Authentication failed.");
-                    SendTo(senderId, kickMsg.Serialise());
+                    SendTo(senderId,
+                        new AuthStatusMessage(false, playerName, "Authentication failed.").Serialise());
                     
                     var peer = _connections.FirstOrDefault(p => p.ClientId == senderId);
                     if (peer != null)
@@ -579,6 +686,91 @@ namespace KSA.Multiplayer.DedicatedServer
             {
                 ServerLogger.Log($"Password auth error: {ex.Message}");
             }
+        }
+
+        private void CompleteAuthentication(ClientId senderId, string playerName)
+        {
+            _pendingAuth.Remove(senderId);
+            _authenticatedClients.Add(senderId);
+            _companies.EnsurePlayer(playerName);
+            SendTo(senderId,
+                new AuthStatusMessage(true, playerName, "World ready.").Serialise());
+            SendWorldSnapshot(senderId);
+            BroadcastPlayersUpdate();
+            BroadcastCompanyStates();
+        }
+
+        private void HandleCompanyCommand(ClientId senderId, ReadOnlySpan<byte> payload)
+        {
+            try
+            {
+                var command = GameMessage.Deserialise<CompanyCommandMessage>(payload);
+                if (command == null || !_players.TryGetValue(senderId, out PlayerInfo? player))
+                    return;
+
+                (bool success, string message) result = command.Action switch
+                {
+                    CompanyCommandMessage.Refresh => (true, "Company list refreshed."),
+                    CompanyCommandMessage.Create => _companies.Create(player.Name, command.Value),
+                    CompanyCommandMessage.Join => _companies.Join(player.Name, command.Value),
+                    CompanyCommandMessage.Leave => _companies.GoSolo(player.Name),
+                    CompanyCommandMessage.Solo => _companies.GoSolo(player.Name),
+                    _ => (false, "Unknown company action.")
+                };
+
+                ServerLogger.Log(
+                    $"Company action {command.Action} by {player.Name}: " +
+                    $"{result.success} {result.message}");
+                if (result.success)
+                    BroadcastCompanyStates(result.message);
+                else
+                    SendCompanyState(senderId, false, result.message);
+            }
+            catch (Exception ex)
+            {
+                ServerLogger.Log($"Company command failed: {ex.Message}");
+                SendCompanyState(senderId, false, ex.Message);
+            }
+        }
+
+        private void BroadcastCompanyStates(string message = "")
+        {
+            foreach (ClientId clientId in _authenticatedClients.ToArray())
+                SendCompanyState(clientId, true, message);
+        }
+
+        private void SendCompanyState(ClientId targetId, bool success, string message)
+        {
+            if (!_players.TryGetValue(targetId, out PlayerInfo? player))
+                return;
+
+            CompanyRegistry.CompanyRecord current = _companies.GetForPlayer(player.Name);
+            CompanyRegistry.CompanyRecord[] publicCompanies = _companies.Companies
+                .Where(c => !c.IsSolo)
+                .OrderBy(c => c.Name)
+                .ToArray();
+            CompanyRegistry.CompanyRecord[] allCompanies = _companies.Companies.ToArray();
+            var memberPairs = allCompanies
+                .SelectMany(company => company.Members.Select(member => (member, company.Id)))
+                .OrderBy(pair => pair.member)
+                .ToArray();
+
+            var state = new CompanyStateMessage
+            {
+                Success = success,
+                Message = message,
+                CurrentCompanyId = current.Id,
+                CurrentCompanyName = current.Name,
+                IsOwner = current.Owner.Equals(player.Name, StringComparison.OrdinalIgnoreCase),
+                IsSolo = current.IsSolo,
+                CompanyIds = publicCompanies.Select(c => c.Id).ToArray(),
+                CompanyNames = publicCompanies.Select(c => c.Name).ToArray(),
+                CompanyOwners = publicCompanies.Select(c => c.Owner).ToArray(),
+                CompanyMemberCounts = publicCompanies.Select(c => c.Members.Count).ToArray(),
+                MemberNames = memberPairs.Select(pair => pair.member).ToArray(),
+                MemberCompanyIds = memberPairs.Select(pair => pair.Id).ToArray()
+            };
+            SendTo(targetId, state.Serialise());
         }
 
         private (bool Success, string Username) ValidateOidcToken(string credential, string requestedName)
@@ -667,6 +859,7 @@ namespace KSA.Multiplayer.DedicatedServer
                 }
                 
                 _pendingAuth.Remove(clientId);
+                _authenticatedClients.Remove(clientId);
                 _players.Remove(clientId);
                 _playerIPs.Remove(clientId);
             }
@@ -679,7 +872,7 @@ namespace KSA.Multiplayer.DedicatedServer
         }
 
         private List<KeyValuePair<ClientId, PlayerInfo>> CreatePlayerList() =>
-            _players.Select(player =>
+            _players.Where(player => IsAuthenticated(player.Key)).Select(player =>
                 new KeyValuePair<ClientId, PlayerInfo>(
                     player.Key, new PlayerInfo(player.Value.Name))).ToList();
 
@@ -726,6 +919,7 @@ namespace KSA.Multiplayer.DedicatedServer
                     _players.Remove(clientId);
                     _playerIPs.Remove(clientId);
                     _pendingAuth.Remove(clientId);
+                    _authenticatedClients.Remove(clientId);
                     BroadcastPlayersUpdate();
                 }
             }
@@ -747,7 +941,10 @@ namespace KSA.Multiplayer.DedicatedServer
                 new AddressOrGUID(RakNetGUID.UNASSIGNED_RAKNET_GUID), true);
         }
 
-        private unsafe void RelayToOthers(ClientId senderId, byte* data, int length)
+        private unsafe void RelayToOthers(
+            ClientId senderId, byte* data, int length,
+            PacketReliability reliability = PacketReliability.ReliableOrdered,
+            byte orderingChannel = 0)
         {
             ReadOnlySpan<byte> span = new ReadOnlySpan<byte>(data, length);
             
@@ -755,8 +952,8 @@ namespace KSA.Multiplayer.DedicatedServer
             {
                 if (peer.ClientId != senderId)
                 {
-                    _instance.Send(span, PacketPriority.HighPriority, 
-                        PacketReliability.ReliableOrdered, 0, peer.Address, false);
+                    _instance.Send(span, PacketPriority.HighPriority,
+                        reliability, orderingChannel, peer.Address, false);
                 }
             }
         }
