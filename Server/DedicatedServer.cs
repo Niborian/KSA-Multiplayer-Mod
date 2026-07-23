@@ -5,6 +5,7 @@ using Brutal;
 using Brutal.RakNetApi;
 using KSA.Networking;
 using KSA.Networking.Messages;
+using System.Reflection;
 
 namespace KSA.Multiplayer.DedicatedServer
 {
@@ -41,7 +42,7 @@ namespace KSA.Multiplayer.DedicatedServer
         
         // Password authentication tracking
         private readonly Dictionary<ClientId, DateTime> _pendingAuth = new();
-        private const double AUTH_TIMEOUT_SECONDS = 5.0;
+        private const double AUTH_TIMEOUT_SECONDS = 660.0;
         
         // Console input handling
         private Thread? _consoleThread;
@@ -448,7 +449,9 @@ namespace KSA.Multiplayer.DedicatedServer
                 if (_config.IsIPBanned(ip))
                 {
                     ServerConsole.Warning($"Banned player tried to join: {playerName} ({ip})");
-                    var response = new JoinGameResponseMessage(false, "You are banned from this server.", null!);
+                    var response = CreateJoinResponse(
+                        false, "You are banned from this server.",
+                        new List<KeyValuePair<ClientId, PlayerInfo>>());
                     SendTo(senderId, response.Serialise());
                     
                     var peer = _connections.FirstOrDefault(p => p.ClientId == senderId);
@@ -458,23 +461,33 @@ namespace KSA.Multiplayer.DedicatedServer
                 }
                 
                 // Mark as pending auth if password is required
-                bool passwordRequired = !string.IsNullOrEmpty(_config.Password);
+                bool passwordRequired = _config.RequireOidc || !string.IsNullOrEmpty(_config.Password);
                 if (passwordRequired)
                 {
                     _pendingAuth[senderId] = DateTime.UtcNow;
-                    ServerConsole.Network($"Player {playerName} pending password authentication");
+                    ServerConsole.Network(
+                        $"Player {playerName} pending browser authentication");
                 }
                 
                 // Add player
-                _players[senderId] = request.PlayerInfo;
+                // Do not retain a PlayerInfo object deserialized from another
+                // process. Reconstructing it also avoids null entries when the
+                // KSA player list is serialized under Wine.
+                _players[senderId] = new PlayerInfo(playerName);
                 _playerIPs[senderId] = ip;
                 
                 // Send join response
-                var acceptResponse = new JoinGameResponseMessage(true, "Welcome!", null!);
-                acceptResponse.Players = _players.Select(p => 
-                    new KeyValuePair<ClientId, PlayerInfo>(p.Key, p.Value)).ToList();
+                var acceptResponse = CreateJoinResponse(
+                    true, "Welcome!", CreatePlayerList());
                 
+                ServerConsole.Network($"Sending join response to {playerName}");
                 SendTo(senderId, acceptResponse.Serialise());
+
+                var authConfig = new AuthConfigMessage(
+                    _config.RequireOidc, _config.OidcIssuer,
+                    _config.OidcClientId, _config.OidcDisplayName);
+                ServerConsole.Network($"Sending browser authentication config to {playerName}");
+                SendTo(senderId, authConfig.Serialise());
                 
                 // Send system check
                 var systemCheck = new SystemCheckMessage(_config.SystemId, _config.SystemDisplayName);
@@ -505,8 +518,8 @@ namespace KSA.Multiplayer.DedicatedServer
         
         private void HandlePasswordAuth(ClientId senderId, ReadOnlySpan<byte> payload)
         {
-            // If no password required, ignore
-            if (string.IsNullOrEmpty(_config.Password))
+            // If no authentication is required, ignore
+            if (!_config.RequireOidc && string.IsNullOrEmpty(_config.Password))
             {
                 _pendingAuth.Remove(senderId);
                 return;
@@ -517,20 +530,36 @@ namespace KSA.Multiplayer.DedicatedServer
                 var authMsg = GameMessage.Deserialise<PasswordAuthMessage>(payload);
                 string playerName = _players.TryGetValue(senderId, out var info) ? info.Name : "Unknown";
                 
-                if (authMsg.Password == _config.Password)
+                bool authenticated;
+                string authenticatedName = playerName;
+                if (_config.RequireOidc)
                 {
-                    // Password correct - remove from pending
+                    (authenticated, authenticatedName) = ValidateOidcToken(authMsg.Password, playerName);
+                }
+                else
+                {
+                    authenticated = authMsg.Password == _config.Password;
+                }
+
+                if (authenticated)
+                {
+                    if (_players.TryGetValue(senderId, out var authenticatedPlayer))
+                    {
+                        authenticatedPlayer.SetName(authenticatedName);
+                        BroadcastPlayersUpdate();
+                    }
                     _pendingAuth.Remove(senderId);
-                    ServerConsole.Success($"Player {playerName} authenticated successfully");
-                    ServerLogger.Log($"Player {playerName} authenticated");
+                    ServerConsole.Success($"Player {authenticatedName} authenticated successfully");
+                    ServerLogger.Log(
+                        $"Player authenticated: {playerName} -> {authenticatedName}");
                 }
                 else
                 {
                     // Password wrong - kick
-                    ServerConsole.Warning($"Wrong password from {playerName} - kicking");
-                    ServerLogger.Log($"Wrong password from {playerName}");
+                    ServerConsole.Warning($"Authentication failed for {playerName} - kicking");
+                    ServerLogger.Log($"Authentication failed for {playerName}");
                     
-                    var kickMsg = new DisplayChatMessage("[Server] Wrong password!");
+                    var kickMsg = new DisplayChatMessage("[Server] Authentication failed.");
                     SendTo(senderId, kickMsg.Serialise());
                     
                     var peer = _connections.FirstOrDefault(p => p.ClientId == senderId);
@@ -551,6 +580,57 @@ namespace KSA.Multiplayer.DedicatedServer
                 ServerLogger.Log($"Password auth error: {ex.Message}");
             }
         }
+
+        private (bool Success, string Username) ValidateOidcToken(string credential, string requestedName)
+        {
+            if (!credential.StartsWith("oidc:", StringComparison.Ordinal))
+                return (false, requestedName);
+
+            try
+            {
+                string token = credential["oidc:".Length..];
+                using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+                using var request = new HttpRequestMessage(HttpMethod.Get, _config.OidcUserInfoEndpoint);
+                request.Headers.Authorization =
+                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+                using HttpResponseMessage response = client.Send(request);
+                if (!response.IsSuccessStatusCode) return (false, requestedName);
+
+                using var document = System.Text.Json.JsonDocument.Parse(response.Content.ReadAsStream());
+                var root = document.RootElement;
+                string username =
+                    GetClaim(root, "preferred_username") ??
+                    GetClaim(root, "name") ??
+                    GetClaim(root, "sub") ??
+                    "";
+                // The initial join deliberately uses an "Authenticating-<pid>"
+                // placeholder. The verified OIDC identity is authoritative and
+                // replaces that temporary name after browser approval.
+                if (string.IsNullOrWhiteSpace(username))
+                    return (false, requestedName);
+
+                var groups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (root.TryGetProperty("groups", out var groupArray) &&
+                    groupArray.ValueKind == System.Text.Json.JsonValueKind.Array)
+                    foreach (var group in groupArray.EnumerateArray())
+                        if (group.GetString() is string value) groups.Add(value);
+
+                bool allowed = _config.OidcAllowedGroups.Length == 0 ||
+                    _config.OidcAllowedGroups.Any(groups.Contains);
+                return (allowed, username);
+            }
+            catch (Exception ex)
+            {
+                ServerLogger.Log($"OIDC validation error: {ex.Message}");
+                return (false, requestedName);
+            }
+        }
+
+        private static string? GetClaim(System.Text.Json.JsonElement root, string name) =>
+            root.TryGetProperty(name, out var value) &&
+            value.ValueKind == System.Text.Json.JsonValueKind.String
+                ? value.GetString()
+                : null;
         
         /// <summary>
         /// Check for clients that haven't authenticated within the timeout period.
@@ -577,7 +657,7 @@ namespace KSA.Multiplayer.DedicatedServer
                 ServerConsole.Warning($"Auth timeout for {playerName} - kicking");
                 ServerLogger.Log($"Auth timeout for {playerName}");
                 
-                var kickMsg = new DisplayChatMessage("[Server] Authentication timeout - wrong or missing password.");
+                var kickMsg = new DisplayChatMessage("[Server] Browser authentication timed out.");
                 SendTo(clientId, kickMsg.Serialise());
                 
                 var peer = _connections.FirstOrDefault(p => p.ClientId == clientId);
@@ -594,9 +674,33 @@ namespace KSA.Multiplayer.DedicatedServer
 
         private void BroadcastPlayersUpdate()
         {
-            var msg = new PlayersUpdateMessage(_players.Select(p => 
-                new KeyValuePair<ClientId, PlayerInfo>(p.Key, p.Value)).ToList());
+            var msg = new PlayersUpdateMessage(CreatePlayerList());
             BroadcastToAll(msg.Serialise());
+        }
+
+        private List<KeyValuePair<ClientId, PlayerInfo>> CreatePlayerList() =>
+            _players.Select(player =>
+                new KeyValuePair<ClientId, PlayerInfo>(
+                    player.Key, new PlayerInfo(player.Value.Name))).ToList();
+
+        private static JoinGameResponseMessage CreateJoinResponse(
+            bool accepted,
+            string message,
+            List<KeyValuePair<ClientId, PlayerInfo>> players)
+        {
+            // KSA's public constructor invokes its XML universe serializer.
+            // The dedicated Wine process never sends universe data and that
+            // dynamic serializer can fatally crash the CLR finalizer thread.
+            var response = (JoinGameResponseMessage)Activator.CreateInstance(
+                typeof(JoinGameResponseMessage), nonPublic: true)!;
+            response.Accepted = accepted;
+            response.Message = message;
+            response.IsDedicated = true;
+            response.Players = players;
+            typeof(JoinGameResponseMessage)
+                .GetField("_data", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(response, new byte[] { 0 });
+            return response;
         }
 
         private unsafe void OnPeerConnected(Packet* packet)

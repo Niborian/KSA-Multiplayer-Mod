@@ -5,6 +5,81 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.7] - 2026-07-23
+
+### Added
+- A **Clone ship** action that detaches a synced remote craft as a controllable
+  local copy without taking control away from its original owner
+
+### Fixed
+- Removed the sender-side chat echo that duplicated the authority-confirmed
+  message
+- Updated explicit time synchronization for KSA 2026.7's `SimStep` clock
+- Propagated teleport targets to the current local simulation time and reports
+  unsupported cross-body teleports instead of failing silently
+
+## [0.3.6] - 2026-07-23
+
+### Added
+- DPAPI-encrypted persistent browser login with rotating refresh tokens
+- A control to forget the saved login and switch accounts
+
+### Fixed
+- Stopped heartbeat packets from repeatedly rewriting the KSA universe time
+- Corrected server-manager player tracking after browser authentication
+- Corrected the dedicated-server log volume used by the live deployment
+- Rewrites temporary join-history names after authentication and prevents stale
+  dashboard API responses
+
+## [0.3.5] - 2026-07-23
+
+### Fixed
+- Accept the verified OIDC username in place of the temporary authenticating
+  player name
+- Extended the pending browser-approval window to match Authelia device login
+- Automatically minimize KSA for browser approval and restore it afterward
+- Added LLDAP group and username mappings for server-manager Administrator
+  permissions
+
+## [0.3.4] - 2026-07-23
+
+### Fixed
+- Replaced the StarMap-incompatible loopback callback listener with Authelia's
+  callback-free OAuth device authorization flow
+
+## [0.3.3] - 2026-07-23
+
+### Fixed
+- Replaced the StarMap-incompatible `TcpListener` constructor with a raw
+  loopback socket for the browser OIDC callback
+
+## [0.3.2] - 2026-07-23
+
+### Fixed
+- Made the dedicated join response's ignored universe payload valid for KSA's
+  Brotli deserializer, allowing browser authentication to start
+
+## [0.3.1] - 2026-07-23
+
+### Fixed
+- Removed the redundant floating Multiplayer launcher
+- Prevented null player entries from crashing the client UI during join
+- Avoided KSA's dynamic universe XML serializer in the dedicated Wine server
+- Added join-stage diagnostics around browser-auth configuration delivery
+
+## [0.3.0] - 2026-07-23
+
+### Added
+- Server-advertised OIDC browser authentication with PKCE
+- Authenticated web server manager
+- Multiplayer menu beside HUD and persistent window launcher
+- Automated local installation and remote deployment helpers
+
+### Changed
+- Ported the client and server to KSA v2026.7.8
+- Updated project maintainer to Niborian while preserving original-author credit
+- Unified client, package, and server version metadata
+
 ## [0.2.1] - 2025-12-17
 
 ### Changed

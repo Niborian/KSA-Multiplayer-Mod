@@ -19,7 +19,7 @@ This project uses a **dedicated server** architecture:
 - **In-game Chat** - Communicate with other players
 - **Player Nametags** - Visual indicators showing player names above vehicles
 - **Server-Authoritative Time Sync** - Keeps all players synchronized
-- **Password Protection** - Optional server passwords with timeout enforcement
+- **Server-advertised Browser Login** - The chosen server supplies its OIDC provider; the client uses Authorization Code + PKCE
 - **System Validation** - Ensures all players run the same solar system
 - **EVA Support** - Synchronizes astronaut objects between players
 - **StarMap Compatible** - Works with both native KSA mod loading and [StarMap](https://github.com/StarMapLoader/StarMap) loader
@@ -28,8 +28,11 @@ This project uses a **dedicated server** architecture:
 ## Requirements
 
 - Kitten Space Agency v3103 or compatible
-- [StarMap Mod Loader](https://github.com/StarMapLoader/StarMap) (install separately)
-- [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) (select "Desktop Runtime" for Windows x64)
+- Windows 10 or later
+- Internet access during installation
+
+The installer manages the compatible StarMap loader and its private .NET
+runtime, so players do not need to maintain either dependency separately.
 
 ---
 
@@ -37,13 +40,13 @@ This project uses a **dedicated server** architecture:
 
 ### Using the Installer (Recommended)
 
-1. **Install [StarMap Mod Loader](https://github.com/StarMapLoader/StarMap/releases) first!**
-2. **Install .NET 10 Desktop Runtime**
-3. Download `KSA-Multiplayer-Setup.exe` from [Releases](https://github.com/racerx2/KSA-Multiplayer-Mod/releases)
-4. Run the installer and select your KSA installation folder
-5. Two desktop shortcuts will be created:
-   - **KSA with Mods** - Launch StarMap (requires StarMap installed to `C:\Program Files (x86)\StarMap\`)
-   - **KSA Dedicated Server** - Run a multiplayer server
+1. Download `KSA-Multiplayer-Setup-v0.3.7-beta.1.exe` from [Releases](https://github.com/Niborian/KSA-Multiplayer-Mod/releases).
+2. Run the installer and select your KSA installation folder.
+3. Launch the game using the **KSA with Mods** desktop shortcut.
+
+Setup installs the multiplayer client, a pinned StarMap loader, and a private
+pinned .NET runtime. It does not install or start a dedicated server on the
+player's PC.
 
 ### Manual Installation
 
@@ -64,7 +67,9 @@ This project uses a **dedicated server** architecture:
 
 ### StarMap Mod Loader
 
-This mod requires [StarMap](https://github.com/StarMapLoader/StarMap), the community mod loader. The installer creates a shortcut that launches StarMap from `C:\Program Files (x86)\StarMap\StarMap.exe`. Make sure StarMap is installed and configured to point to your KSA installation before using the shortcut.
+This mod uses [StarMap](https://github.com/StarMapLoader/StarMap), the community
+mod loader. Setup installs and configures the pinned compatible version
+automatically, including its private .NET runtime.
 
 ---
 
@@ -78,7 +83,7 @@ This mod requires [StarMap](https://github.com/StarMapLoader/StarMap), the commu
 2. The server will start and display:
    ```
    ╔══════════════════════════════════════════╗
-   ║      KSA DEDICATED SERVER v1.0.0         ║
+   ║      KSA DEDICATED SERVER v0.3.7         ║
    ╚══════════════════════════════════════════╝
    Server: KSA Multiplayer Server
    Port: 7777, Max Players: 8
@@ -128,7 +133,8 @@ Edit `server_config.json` in your KSA folder:
 
 To allow players outside your local network:
 1. Forward port **7777 UDP** in your router
-2. Share your public IP address with players
+2. Point a DNS hostname at the router's public address
+3. Players can use the same hostname for HTTPS and the game because HTTPS uses TCP 443 while KSA uses UDP 7777
 
 ---
 
@@ -137,11 +143,20 @@ To allow players outside your local network:
 1. Double-click the **KSA with Mods** desktop shortcut
 2. In-game, the Multiplayer window opens automatically
 3. Enter connection details:
-   - **Server IP** - The server's IP address
+   - **Server address** - For example, `ksa.example.com`
    - **Port** - Server port (default: 7777)
-   - **Name** - Your player name
-   - **Password** - Server password (if required)
 4. Click **Connect**
+5. The server tells the mod which identity provider to use. Complete the LLDAP/Authelia sign-in in the browser; the verified LLDAP username becomes the in-game player name.
+
+After the first successful login, the mod stores a Windows DPAPI-encrypted
+refresh token in the current user's KSA AppData folder. Later connections on
+that Windows profile authenticate silently. A wiped profile or another PC
+requires a new browser login. Use **Forget saved login** beside Connect to
+remove the local credential and switch accounts.
+
+The manager website can use the same host, such as `https://ksa.example.com`. Authelia
+allows members of the configured user groups to view status without opening the
+game, while operator groups can view sanitized diagnostics.
 
 ### Important Notes
 
@@ -206,6 +221,20 @@ dotnet build -c Release
 ```
 
 Output: `Client/bin/Release/KSA.Mods.Multiplayer.dll`
+
+### One-command client update
+
+Run the managed updater after pulling a new version:
+
+```powershell
+.\scripts\Update-KSAMultiplayer.ps1 -Launch
+```
+
+The updater requests administrator access, copies the packaged Multiplayer mod
+into KSA, installs the pinned and SHA-256-verified StarMap version, installs a
+private pinned .NET runtime for the loader, writes its KSA configuration, and
+creates the **KSA with Mods** desktop shortcut. Multiplayer updates therefore do
+not depend on a separately managed StarMap or system-wide .NET installation.
 
 ### Building the Server
 
@@ -288,9 +317,13 @@ Key implementation:
 
 MIT License - see [LICENSE](LICENSE)
 
-## Author
+## Credits
 
-**RacerX** - [@racerx2](https://github.com/racerx2)
+- **Current maintainer:** Niborian
+- **Originally created by:** RacerX ([@racerx2](https://github.com/racerx2))
+
+KSA Multiplayer is maintained by Niborian and built on the original work by
+RacerX.
 
 ## Contributing
 

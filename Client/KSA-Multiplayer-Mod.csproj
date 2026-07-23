@@ -1,14 +1,17 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>KSA.Mods.Multiplayer</RootNamespace>
     <AssemblyName>Multiplayer</AssemblyName>
+    <Version>0.3.7</Version>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputPath>bin\$(Configuration)\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <PathMap>$(MSBuildProjectDirectory)=/_/Client</PathMap>
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
   <!-- Exclude archive folder from compilation -->
@@ -74,6 +77,11 @@
       <HintPath>C:\Program Files\Kitten Space Agency\Brutal.Core.Numerics.dll</HintPath>
       <Private>false</Private>
     </Reference>
+
+    <Reference Include="BepuUtilities">
+      <HintPath>C:\Program Files\Kitten Space Agency\BepuUtilities.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     
     <Reference Include="Brutal.Core.Strings">
       <HintPath>C:\Program Files\Kitten Space Agency\Brutal.Core.Strings.dll</HintPath>
@@ -92,7 +100,7 @@
     
     <!-- StarMap API for mod loader compatibility -->
     <Reference Include="StarMap.API">
-      <HintPath>C:\Program Files\Kitten Space Agency\Content\KSA.MFD\StarMap.API.dll</HintPath>
+      <HintPath>$(MSBuildProgramFiles32)\StarMap\StarMap.API.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

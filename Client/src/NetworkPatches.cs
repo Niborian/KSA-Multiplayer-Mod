@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using HarmonyLib;
 using KSA.Networking;
 using KSA.Networking.Messages;
 using KSA.Mods.Multiplayer.Messages;
+using Brutal.ImGuiApi;
 
 namespace KSA.Mods.Multiplayer
 {
@@ -18,6 +21,7 @@ namespace KSA.Mods.Multiplayer
         public const byte MSG_ID_MULTIPLAYER_CHAT = 140;
         public const byte MSG_ID_SYSTEM_CHECK = 204;
         public const byte MSG_ID_SERVER_HEARTBEAT = 205;
+        public const byte MSG_ID_AUTH_CONFIG = 207;
         
         // Heartbeat tracking
         private static DateTime _lastHeartbeatReceived = DateTime.MinValue;
@@ -35,6 +39,7 @@ namespace KSA.Mods.Multiplayer
         public static event Action<OrbitSyncMessage>? OnOrbitSyncReceived;
         public static event Action<SystemCheckMessage>? OnSystemCheckReceived;
         public static event Action<ServerHeartbeatMessage>? OnServerHeartbeatReceived;
+        public static event Action<AuthConfigMessage>? OnAuthConfigReceived;
         
         private static void Log(string msg) => ModLogger.Log(LogName, msg);
         
@@ -58,6 +63,17 @@ namespace KSA.Mods.Multiplayer
                 {
                     var deserialisePrefix = AccessTools.Method(typeof(NetworkPatches), nameof(DeserialisePrefix));
                     _harmony.Patch(deserialiseMethod, prefix: new HarmonyMethod(deserialisePrefix));
+                }
+
+                var programMenusHook = AccessTools.Method(
+                    typeof(KSA.Program), "DrawProgramMenusHook");
+                if (programMenusHook != null)
+                {
+                    var menuPostfix = AccessTools.Method(
+                        typeof(NetworkPatches), nameof(DrawProgramMenusHookPostfix));
+                    _harmony.Patch(
+                        programMenusHook, postfix: new HarmonyMethod(menuPostfix));
+                    Log("Added Multiplayer menu beside HUD");
                 }
                 
                 // CRITICAL: Patch ExecuteJoinGameResponse to skip Universe.DeserializeSave
@@ -106,6 +122,21 @@ namespace KSA.Mods.Multiplayer
                 OnChatMessageReceived?.Invoke(__instance.Message);
             }
             return true;
+        }
+
+        public static void DrawProgramMenusHookPostfix()
+        {
+            if (!ImGui.BeginMenu("Multiplayer"))
+                return;
+
+            MultiplayerWindow? window = ModEntry.GetMultiplayerWindow();
+            if (ImGui.MenuItem("Open Multiplayer"))
+                window?.SetShown(true);
+
+            if (window?.IsShown == true && ImGui.MenuItem("Hide Multiplayer"))
+                window.SetShown(false);
+
+            ImGui.EndMenu();
         }
         
         /// <summary>
@@ -249,6 +280,16 @@ namespace KSA.Mods.Multiplayer
                     }
                     __result = heartbeatMsg;
                     return false;
+
+                case MSG_ID_AUTH_CONFIG:
+                    var authConfig = GameMessage.Deserialise<AuthConfigMessage>(packet.Payload);
+                    if (authConfig != null)
+                    {
+                        authConfig.Id = (GameMessageId)MSG_ID_AUTH_CONFIG;
+                        OnAuthConfigReceived?.Invoke(authConfig);
+                    }
+                    __result = authConfig;
+                    return false;
                     
                 default:
                     return true;
@@ -273,7 +314,9 @@ namespace KSA.Mods.Multiplayer
             Log("Join game accepted - keeping local universe (skipping DeserializeSave)");
             
             // Set the players list - this is safe and needed
-            Players.Set(message.Players);
+            Players.Set(message.Players?
+                .Where(player => player.Value != null)
+                .ToList() ?? new List<KeyValuePair<ClientId, PlayerInfo>>());
             Log($"Players list updated: {Players.Count} players");
             
             // SKIP Universe.DeserializeSave(message.UniverseData)

@@ -58,17 +58,14 @@ namespace KSA.Mods.Multiplayer
             if (!MultiplayerSettings.Current.EnableChat || !_networkManager.IsOnline)
                 return;
             
-            string senderName = MultiplayerManager.Instance?.LocalPlayerName ?? "Unknown";
-            
             if (!_networkManager.IsHost && Authority.GameAuthorityId.Value == 0)
                 return;
             
             var chatMessage = new ChatRequestMessage(text);
             Dispatch.ToAuthority(chatMessage);
-            
-            var localMessage = new ChatMessage(senderName, text, DateTime.UtcNow, ChatMessageType.Player);
-            AddMessageToHistory(localMessage);
-            OnMessageReceived?.Invoke(senderName, text);
+
+            // Do not echo locally. The authority sends the canonical display
+            // message back to every client, including the sender.
         }
         
         /// <summary>
@@ -76,7 +73,7 @@ namespace KSA.Mods.Multiplayer
         /// </summary>
         public void SendSystemMessage(string text)
         {
-            Alert.Create(text, Color.Green, 4.0);
+            TimedAlert.Create(text, Color.Green, 4.0);
             // TODO: Send via network to other players
         }
         
@@ -85,7 +82,7 @@ namespace KSA.Mods.Multiplayer
         /// </summary>
         public void AddSystemMessage(string text)
         {
-            Alert.Create(text, Color.Green, 4.0);
+            TimedAlert.Create(text, Color.Green, 4.0);
         }
         
         private void AddMessageToHistory(ChatMessage message)

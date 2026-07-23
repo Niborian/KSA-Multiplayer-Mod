@@ -16,6 +16,7 @@ namespace KSA.Mods.Multiplayer
     {
         private readonly NetworkManager _networkManager;
         private readonly Dictionary<string, RemoteVehicleData> _remoteVehicles;
+        private readonly HashSet<string> _claimedRemoteVehicleKeys = new HashSet<string>();
         private readonly HashSet<string> _designsSent;
         private string? _localPlayerName;
         private uint _sequenceNumber = 0;
@@ -309,9 +310,10 @@ namespace KSA.Mods.Multiplayer
             Celestial? parentCelestial = vehicle.Parent as Celestial;
             
             // Get physics frame and situation from kinematic states
-            var kinStates = vehicle.LastKinematicStates;
-            byte physFrame = (byte)kinStates.PhysFrame; // 0=CCI, 1=CCF
-            byte situation = (byte)kinStates.Situation;
+            ref readonly var kinStates = ref vehicle.KinematicStates;
+            ref readonly var bubbleOrigin = ref vehicle.BubbleOrigin;
+            byte physFrame = (byte)bubbleOrigin.BubFrame; // 0=CCI, 1=CCF
+            byte situation = (byte)vehicle.Situation;
             bool isSurfaceContact = situation >= 2; // Rolling, Landed, Sailing, Floating
             
             double stateTime = vehicle.Orbit.StateVectors.StateTime.Seconds();
@@ -328,10 +330,10 @@ namespace KSA.Mods.Multiplayer
             if (isSurfaceContact && parentCelestial != null)
             {
                 // Get CCF coordinates from kinematic states
-                if (kinStates.PhysFrame == PhysicsFrame.Ccf)
+                if (bubbleOrigin.BubFrame == BubbleFrame.Ccf)
                 {
-                    positionCcf = kinStates.PositionPhys;
-                    velocityCcf = kinStates.VelocityPhys;
+                    positionCcf = bubbleOrigin.PositionBub + kinStates.PositionPhys;
+                    velocityCcf = bubbleOrigin.VelocityBub + kinStates.VelocityPhys;
                     // Body2Ccf orientation
                     body2Frame = kinStates.Body2Phys;
                 }
@@ -379,10 +381,11 @@ namespace KSA.Mods.Multiplayer
             
             // Get rocket thrust values for visual sync
             float[] rocketThrusts = Array.Empty<float>();
-            if (vehicle.Parts?.RocketNozzles?.States != null && vehicle.Parts.RocketNozzles.States.Count > 0)
+            if (vehicle.Parts?.RocketNozzles != null && vehicle.Parts.RocketNozzles.NumModules > 0)
             {
-                rocketThrusts = new float[vehicle.Parts.RocketNozzles.States.Count];
-                for (int i = 0; i < vehicle.Parts.RocketNozzles.States.Count; i++)
+                var nozzleStates = vehicle.Parts.RocketNozzles.States;
+                rocketThrusts = new float[nozzleStates.Length];
+                for (int i = 0; i < nozzleStates.Length; i++)
                 {
                     rocketThrusts[i] = vehicle.Parts.RocketNozzles.States[i].AverageThrottle;
                 }
@@ -444,6 +447,8 @@ namespace KSA.Mods.Multiplayer
                 return;
             
             string key = $"{msg.OwnerPlayerName}_{msg.VehicleId}";
+            if (_claimedRemoteVehicleKeys.Contains(key))
+                return;
             bool isSurface = msg.Situation >= 2;
             string frameStr = isSurface ? "CCF" : "CCI";
             
@@ -522,6 +527,8 @@ namespace KSA.Mods.Multiplayer
                 return;
             
             string key = $"{msg.OwnerPlayerName}_{msg.VehicleId}";
+            if (_claimedRemoteVehicleKeys.Contains(key))
+                return;
             
             // VESSEL SWITCH: Remove any OTHER vehicles from this player
             var keysToRemove = new List<string>();
@@ -557,10 +564,19 @@ namespace KSA.Mods.Multiplayer
 
         public void SetLocalPlayerName(string playerName) => _localPlayerName = playerName;
         public IReadOnlyDictionary<string, RemoteVehicleData> GetRemoteVehicles() => _remoteVehicles;
+
+        public void ClaimRemoteVehicleCopy(string key)
+        {
+            _claimedRemoteVehicleKeys.Add(key);
+            _remoteVehicles.Remove(key);
+            PositionUpdateQueue.RemoveQueue(key);
+            Log($"Detached shared ship copy from remote owner: {key}");
+        }
         
         public void Reset()
         {
             _remoteVehicles.Clear();
+            _claimedRemoteVehicleKeys.Clear();
             _designsSent.Clear();
             _initialStateSent = false;
             _eventCount = 0;
@@ -599,6 +615,8 @@ namespace KSA.Mods.Multiplayer
             double3 positionCci, double3 velocityCci, doubleQuat orientationCci, double stateTimeSeconds)
         {
             string key = $"{ownerName}_{vehicleId}";
+            if (_claimedRemoteVehicleKeys.Contains(key))
+                return;
             
             if (!_remoteVehicles.ContainsKey(key))
             {

@@ -25,7 +25,7 @@ namespace KSA.Mods.Multiplayer
         public ushort MaxPlayers { get; set; } = 8;
         
         [field: TomlField("lastServerAddress")]
-        public string LastServerAddress { get; set; } = "127.0.0.1";
+        public string LastServerAddress { get; set; } = "ksa.example.com";
         
         [field: TomlField("serverPassword")]
         public string ServerPassword { get; set; } = "";

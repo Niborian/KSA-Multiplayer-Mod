@@ -376,20 +376,19 @@ namespace KSA.Mods.Multiplayer
         /// </summary>
         private void ApplyRocketThrusts()
         {
-            if (Vessel?.Parts?.RocketNozzles?.States == null) return;
+            if (Vessel?.Parts?.RocketNozzles == null) return;
             
             float[] thrusts = Target?.RocketThrusts ?? RocketThrusts;
             if (thrusts.Length == 0) return;
             
-            var nozzleStates = Vessel.Parts.RocketNozzles.States;
-            int count = Math.Min(thrusts.Length, nozzleStates.Count);
+            var rocketNozzles = Vessel.Parts.RocketNozzles;
+            int count = Math.Min(thrusts.Length, rocketNozzles.NumModules);
             
             for (int i = 0; i < count; i++)
             {
-                var state = nozzleStates[i];
-                state.AverageThrottle = thrusts[i];
-                state.Throttle = thrusts[i];
-                nozzleStates[i] = state;
+                var states = rocketNozzles.GetModuleAndAllMutableStatesForInitializationByIdx(i);
+                states.State.AverageThrottle = thrusts[i];
+                states.State.Throttle = thrusts[i];
             }
         }
 

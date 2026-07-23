@@ -17,6 +17,10 @@ namespace KSA.Mods.Multiplayer
     /// </summary>
     public class SubspaceManager
     {
+        private static readonly FieldInfo? NextSimStepField = typeof(Universe).GetField(
+            "_nextSimStep", BindingFlags.NonPublic | BindingFlags.Static);
+        private static readonly FieldInfo? LastSimStepField = typeof(Universe).GetField(
+            "_lastSimStep", BindingFlags.NonPublic | BindingFlags.Static);
         private readonly NetworkManager _networkManager;
         private const string LogName = "Subspace";
         
@@ -223,22 +227,26 @@ namespace KSA.Mods.Multiplayer
         }
         
         /// <summary>
-        /// Set the universe's _elapsedSimTime directly
+        /// Set the current simulation step to the requested time.
         /// </summary>
         private void SetUniverseTime(double timeSeconds)
         {
-            var field = typeof(Universe).GetField("_elapsedSimTime",
-                BindingFlags.NonPublic | BindingFlags.Static);
-            
-            if (field != null)
+            // KSA 2026.7 derives Universe.GetElapsedSimTime() from the private
+            // _nextSimStep value. The old _elapsedSimTime field no longer exists.
+            if (NextSimStepField == null || LastSimStepField == null)
+                throw new MissingFieldException("KSA Universe simulation-step fields were not found.");
+
+            SimTime targetTime = new SimTime(timeSeconds);
+            SimStep synchronizedStep = new SimStep
             {
-                field.SetValue(null, timeSeconds);
-                Log($"Universe time set to {timeSeconds:F3}s");
-            }
-            else
-            {
-                Log("ERROR: Could not find _elapsedSimTime field!");
-            }
+                PreviousTime = targetTime,
+                NextTime = targetTime,
+                DeltaTime = 0
+            };
+
+            LastSimStepField.SetValue(null, synchronizedStep);
+            NextSimStepField.SetValue(null, synchronizedStep);
+            Log($"Universe simulation step set to {timeSeconds:F3}s");
         }
         
         /// <summary>
@@ -347,38 +355,9 @@ namespace KSA.Mods.Multiplayer
         {
             try
             {
-                // Get the private _lastKinematicStates field
-                var kinematicField = typeof(Vehicle).GetField("_lastKinematicStates",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
-                
-                if (kinematicField == null)
-                {
-                    Log("WARNING: Could not find _lastKinematicStates field");
-                    return;
-                }
-                
-                // Get the current KinematicStates struct
-                object? kinematicObj = kinematicField.GetValue(vehicle);
-                if (kinematicObj == null)
-                {
-                    Log("WARNING: _lastKinematicStates is null");
-                    return;
-                }
-                
-                KinematicStates kinematic = (KinematicStates)kinematicObj;
-                
-                // Update the Time field to match the new orbit's state time
-                // This is the key fix - keeps KinematicStates.Time in sync with Orbit.StateVectors.StateTime
-                kinematic.Time = stateVectors.StateTime;
-                kinematic.PositionPhys = stateVectors.PositionCci;
-                kinematic.VelocityPhys = stateVectors.VelocityCci;
-                kinematic.PhysFrame = PhysicsFrame.Cci;
-                kinematic.Parent = orbit.Parent;
-                
-                // Write the modified struct back
-                kinematicField.SetValue(vehicle, kinematic);
-                
-                Log($"Updated KinematicStates.Time to {stateVectors.StateTime.Seconds():F3}s");
+                vehicle.GetPhysicsStatesMutable().UpdateFromAnalytic(
+                    orbit, in stateVectors, vehicle.Body2Cce, vehicle.BodyRates, vehicle.Situation);
+                Log($"Updated physics states to {stateVectors.StateTime.Seconds():F3}s");
             }
             catch (Exception ex)
             {

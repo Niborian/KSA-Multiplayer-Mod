@@ -17,6 +17,8 @@ namespace KSA.Mods.Multiplayer
         private ImInputString _chatInput = new ImInputString(256, "");
         private ImInputString _teleportDistanceInput = new ImInputString(32, "100");
         private double _lastUpdateTime = 0;
+        private readonly BrowserAuthManager _browserAuth = new BrowserAuthManager();
+        private bool _connectAfterAuthentication;
         
         // UI State
         private int _selectedTeleportPlayer = 0;
@@ -41,6 +43,16 @@ namespace KSA.Mods.Multiplayer
             {
                 _multiplayerManager.ChatManager.OnMessageReceived += OnChatMessageReceived;
             }
+            NetworkPatches.OnAuthConfigReceived += OnAuthConfigReceived;
+        }
+
+        private void OnAuthConfigReceived(Messages.AuthConfigMessage config)
+        {
+            if (!config.Required)
+                return;
+
+            _connectAfterAuthentication = true;
+            _ = _browserAuth.SignInAsync(config.Issuer, config.ClientId, config.DisplayName);
         }
         
         private void OnChatMessageReceived(string sender, string message)
@@ -56,6 +68,20 @@ namespace KSA.Mods.Multiplayer
             double deltaTime = _lastUpdateTime == 0 ? 0.016 : currentTime - _lastUpdateTime;
             _lastUpdateTime = currentTime;
             _multiplayerManager.Update(deltaTime);
+
+            if (_connectAfterAuthentication && !_browserAuth.IsBusy)
+            {
+                _connectAfterAuthentication = false;
+                if (_browserAuth.IsAuthenticated && _browserAuth.Username != null &&
+                    _browserAuth.AccessToken != null)
+                {
+                    _playerNameInput = new ImInputString(64, _browserAuth.Username);
+                    MultiplayerSettings.Current.DefaultPlayerName = _browserAuth.Username;
+                    MultiplayerSettings.Save();
+                    _multiplayerManager.CompleteBrowserAuthentication(
+                        _browserAuth.Username, _browserAuth.AccessToken);
+                }
+            }
             
             // Draw nametags above vehicles
             _multiplayerManager.NameTagRenderer?.DrawNameTags();
@@ -137,6 +163,17 @@ namespace KSA.Mods.Multiplayer
 
         private void DrawConnectionSection()
         {
+            if (!_multiplayerManager.IsConnected)
+            {
+                ImGui.TextColored(
+                    new float4(0.4f, 0.85f, 1f, 1f),
+                    "Join a multiplayer server");
+                ImGui.TextWrapped(
+                    "Enter the server address and click Connect. " +
+                    "If required, login opens in your browser.");
+                ImGui.Spacing();
+            }
+
             // Connection Status Indicator
             if (_multiplayerManager.IsConnected)
             {
@@ -155,7 +192,7 @@ namespace KSA.Mods.Multiplayer
             ImGui.Spacing();
             
             // Connection inputs
-            ImGui.Text("Server IP:"); ImGui.SameLine();
+            ImGui.Text("Server address:"); ImGui.SameLine();
             ImGui.SetNextItemWidth(150);
             if (ImGui.InputText("##serverip", _serverIpInput))
             {
@@ -174,29 +211,36 @@ namespace KSA.Mods.Multiplayer
                 }
             }
             
-            ImGui.Text("Name:"); ImGui.SameLine();
-            ImGui.SetNextItemWidth(100);
-            if (ImGui.InputText("##playername", _playerNameInput))
-            {
-                MultiplayerSettings.Current.DefaultPlayerName = _playerNameInput.ToString();
-                MultiplayerSettings.Save();
-            }
-            
-            ImGui.Text("Password:"); ImGui.SameLine();
-            ImGui.SetNextItemWidth(100);
-            if (ImGui.InputText("##password", _passwordInput, ImGuiInputTextFlags.Password))
-            {
-                MultiplayerSettings.Current.ServerPassword = _passwordInput.ToString();
-                MultiplayerSettings.Save();
-            }
+            ImGui.Text(_browserAuth.Status);
+            if (!string.IsNullOrEmpty(_browserAuth.Error))
+                ImGui.TextColored(new float4(1, 0.4f, 0.4f, 1), _browserAuth.Error);
             
             ImGui.Spacing();
             
             // Connection buttons
             if (!_multiplayerManager.IsConnected)
             {
-                if (ImGui.Button("Connect") && ushort.TryParse(_portInput.ToString(), out ushort portNum))
-                    _ = _multiplayerManager.JoinSession(_playerNameInput.ToString(), _serverIpInput.ToString(), portNum, _passwordInput.ToString());
+                if (_browserAuth.IsBusy)
+                {
+                    ImGui.Text("Waiting for browser authentication…");
+                }
+                else if (ImGui.Button("Connect"))
+                {
+                    if (ushort.TryParse(_portInput.ToString(), out ushort port))
+                    {
+                        string provisionalName =
+                            "Authenticating-" + Environment.ProcessId.ToString();
+                        _ = _multiplayerManager.JoinSession(
+                            provisionalName, _serverIpInput.ToString(), port);
+                    }
+                }
+
+                if (_browserAuth.HasSavedLogin)
+                {
+                    ImGui.SameLine();
+                    if (ImGui.Button("Forget saved login"))
+                        _browserAuth.ForgetSavedLogin();
+                }
             }
             else
             {
@@ -570,6 +614,15 @@ namespace KSA.Mods.Multiplayer
                     TeleportToPlayer(targetPlayer, distance);
                 }
             }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Clone ship"))
+            {
+                string targetPlayer = playerArray[_selectedTeleportPlayer];
+                CloneAndControlPlayerShip(targetPlayer);
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Create a controllable local copy of this player's synced ship");
         }
 
         private void KickPlayer(string playerName)
@@ -587,7 +640,9 @@ namespace KSA.Mods.Multiplayer
         private void TeleportToPlayer(string targetPlayer, float distance)
         {
             ModLogger.Log("GOTO", $"Teleport requested to {targetPlayer} at {distance}m distance");
-            
+
+            try
+            {
             var syncManager = _multiplayerManager.SyncManager;
             var vehicleRenderer = _multiplayerManager.VehicleRenderer;
             
@@ -640,23 +695,34 @@ namespace KSA.Mods.Multiplayer
             if (parent == null)
             {
                 ModLogger.Log("GOTO", $"ERROR: Parent body {parentId} not found");
+                TimedAlert.Create($"Cannot teleport: {parentId} was not found", Color.Red, 4.0);
                 return;
             }
-            
-            // Get CURRENT rendered position from remote vehicle's orbit (not stale network data)
-            // This accounts for clock drift - orbit has propagated since last network update
-            var targetPos = remoteVehicle.Orbit.StateVectors.PositionCci;
-            var targetVel = remoteVehicle.Orbit.StateVectors.VelocityCci;
+
+            if (localVehicle.Parent?.Id != parent.Id)
+            {
+                ModLogger.Log("GOTO", $"ERROR: Target orbits {parent.Id}, local vehicle orbits {localVehicle.Parent?.Id}");
+                TimedAlert.Create("Teleport requires both ships to orbit the same body", Color.Red, 5.0);
+                return;
+            }
+
+            // Propagate the last authoritative target state to our current time.
+            // Orbit.StateVectors is the orbit epoch, not necessarily the rendered
+            // current position, which made teleport appear to do nothing.
+            SimTime localTime = Universe.GetElapsedSimTime();
+            SimTime senderTime = new SimTime(targetData.SenderStateTimeSeconds);
+            Orbit targetOrbit = Orbit.CreateFromStateCci(
+                parent, senderTime, targetData.TargetPosition,
+                targetData.TargetVelocity, remoteVehicle.OrbitColor);
+            StateVectors targetState = targetOrbit.GetStateVectorsAt(localTime);
+            var targetPos = targetState.PositionCci;
+            var targetVel = targetState.VelocityCci;
             
             // Prograde unit vector
             var progradeDir = targetVel.Normalized();
             
             // Offset position (behind the target in prograde direction)
             var offsetPos = targetPos - progradeDir * distance;
-            
-            // Use LOCAL time for teleporting LOCAL vehicle
-            // (Remote vehicles use sender's time, but our vehicle must use our time)
-            SimTime localTime = Universe.GetElapsedSimTime();
             
             // Create new orbit for local vehicle at offset position with same velocity
             Orbit orbit = Orbit.CreateFromStateCci(parent, localTime, offsetPos, targetVel, localVehicle.OrbitColor);
@@ -674,6 +740,42 @@ namespace KSA.Mods.Multiplayer
             
             // Force remote vehicle to resync visual to network position
             targetData.SituationChanged = true;
+            Universe.CurrentSystem?.UpdatePerFrameData();
+            TimedAlert.Create($"Teleported near {targetPlayer}", Color.Green, 4.0);
+            }
+            catch (Exception ex)
+            {
+                ModLogger.Log("GOTO", $"ERROR: Teleport failed: {ex}");
+                TimedAlert.Create($"Teleport failed: {ex.Message}", Color.Red, 5.0);
+            }
+        }
+
+        private void CloneAndControlPlayerShip(string targetPlayer)
+        {
+            var syncManager = _multiplayerManager.SyncManager;
+            var vehicleRenderer = _multiplayerManager.VehicleRenderer;
+            if (syncManager == null || vehicleRenderer == null)
+                return;
+
+            foreach (var pair in syncManager.GetRemoteVehicles())
+            {
+                if (!pair.Value.OwnerName.Equals(targetPlayer, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                Vehicle? vehicle = vehicleRenderer.ClaimRemoteVehicleCopy(pair.Key);
+                if (vehicle == null)
+                    break;
+
+                Program.GetMainCamera().SetFollow(
+                    vehicle, tidalLocking: false, changeControl: true, alert: true);
+                TimedAlert.Create(
+                    $"Cloned {targetPlayer}'s ship. You now control the copy.",
+                    Color.Green, 5.0);
+                ModLogger.Log("GOTO", $"Cloned and took control of {pair.Key} as {vehicle.Id}");
+                return;
+            }
+
+            TimedAlert.Create($"No synced ship found for {targetPlayer}", Color.Red, 4.0);
         }
         
         /// <summary>
@@ -684,24 +786,9 @@ namespace KSA.Mods.Multiplayer
         {
             try
             {
-                var kinematicField = typeof(Vehicle).GetField("_lastKinematicStates",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                
-                if (kinematicField == null) return;
-                
-                object? kinematicObj = kinematicField.GetValue(vehicle);
-                if (kinematicObj == null) return;
-                
-                KinematicStates kinematic = (KinematicStates)kinematicObj;
-                
-                // Sync times to prevent "outdated analytic states" error
-                kinematic.Time = stateVectors.StateTime;
-                kinematic.PositionPhys = stateVectors.PositionCci;
-                kinematic.VelocityPhys = stateVectors.VelocityCci;
-                kinematic.PhysFrame = PhysicsFrame.Cci;
-                
-                kinematicField.SetValue(vehicle, kinematic);
-                ModLogger.Log("GOTO", $"Updated KinematicStates.Time to {stateVectors.StateTime.Seconds():F3}s");
+                vehicle.GetPhysicsStatesMutable().UpdateFromAnalytic(
+                    vehicle.Orbit, in stateVectors, vehicle.Body2Cce, vehicle.BodyRates, vehicle.Situation);
+                ModLogger.Log("GOTO", $"Updated physics states to {stateVectors.StateTime.Seconds():F3}s");
             }
             catch (Exception ex)
             {
@@ -715,7 +802,8 @@ namespace KSA.Mods.Multiplayer
             {
                 ImGui.Spacing();
                 ImGui.Text(ModInfo.FullName);
-                ImGui.Text($"Author: {ModInfo.Author}");
+                ImGui.Text($"Current maintainer: {ModInfo.Author}");
+                ImGui.Text($"Originally created by: {ModInfo.OriginalAuthor}");
                 ImGui.Spacing();
                 
                 ImGui.Text("GitHub:");

@@ -218,7 +218,7 @@ namespace KSA.Mods.Multiplayer
         /// Physics mode ON (atmosphere): Let KSA simulate drag, gravity, buoyancy
         /// Physics mode OFF (vacuum): Use Kepler propagation with zero controls
         /// </summary>
-        public static bool PrepareWorkerPrefix(Vehicle __instance, VehicleUpdateTask updateTask)
+        public static bool PrepareWorkerPrefix(Vehicle __instance)
         {
             if (IsRemoteVehicle(__instance))
             {
@@ -233,15 +233,10 @@ namespace KSA.Mods.Multiplayer
                     // We'll apply position corrections via network updates
                     return true;
                 }
-                else
-                {
-                    // KEPLER MODE: Vacuum orbital propagation
-                    // Let Kepler handle smooth position updates every frame
-                    ManualControlInputs zeroInputs = new ManualControlInputs();
-                    updateTask.AddVehicle(__instance, false, zeroInputs, __instance.FlightComputer);
-                    __instance.UpdateTask = updateTask;
-                    return false;
-                }
+                // KSA 2026.7 owns VehicleUpdateState creation and task registration.
+                // Continue through the original method; the later remote-vehicle
+                // patches still prevent local controls from taking ownership.
+                return true;
             }
             return true;
         }

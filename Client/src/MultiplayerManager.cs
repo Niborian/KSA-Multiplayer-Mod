@@ -157,6 +157,16 @@ namespace KSA.Mods.Multiplayer
             ModLogger.Log("Network", $"Failed to join session: {result}");
             return false;
         }
+
+        public void CompleteBrowserAuthentication(string playerName, string accessToken)
+        {
+            _localPlayerName = playerName;
+            ModLogger.PlayerName = playerName;
+            _syncManager?.SetLocalPlayerName(playerName);
+            _subspaceManager?.SetLocalPlayerName(playerName);
+            Dispatch.ToAuthority(new PasswordAuthMessage("oidc:" + accessToken));
+            ModLogger.Log("Network", $"Sent browser authentication for {playerName}");
+        }
         
         public void Disconnect()
         {
@@ -290,14 +300,15 @@ namespace KSA.Mods.Multiplayer
             double localTime = KSA.Universe.GetElapsedSimTime().Seconds();
             double timeDiff = serverTime - localTime;
             
-            // Only sync FORWARD if server is ahead (positive drift > 1 second)
-            // Never sync backward - player may have time warped ahead intentionally
-            // Subspace/ghost mode handles players at different times
-            if (timeDiff > 1.0)
-            {
-                ModLogger.Log("Subspace", $"HEARTBEAT TIME SYNC: Server={serverTime:F1}s, Local={localTime:F1}s, Drift={timeDiff:F1}s");
-                _subspaceManager?.ForceTimeSync(serverTime);
-            }
+            // Heartbeats are connection/liveness signals only. Rewriting the
+            // universe time every heartbeat causes visible orbital jumps and
+            // fights KSA's own pause/warp simulation clock. Explicit subspace
+            // synchronization remains available when a player requests it.
+            if (Math.Abs(timeDiff) > 1.0)
+                ModLogger.Log(
+                    "Subspace",
+                    $"HEARTBEAT DRIFT (no forced sync): Server={serverTime:F1}s, " +
+                    $"Local={localTime:F1}s, Drift={timeDiff:F1}s");
         }
         
         /// <summary>
