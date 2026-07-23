@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] - 2026-07-23
+
+### Changed
+- Nearby vessel interpolation now measures real elapsed time instead of
+  assuming a fixed 50 FPS client update rate
+- Nearby position updates run at a sustainable 15 Hz and coalesce to the newest
+  available snapshot with a four-packet queue limit
+- Company time synchronization is now an explicit action instead of periodically
+  jumping the local simulation clock
+
+### Fixed
+- Remote vessels no longer replay several seconds of stale movement when the
+  rendering loop cannot drain incoming position packets as quickly as they arrive
+- Removed the recurring company time correction that caused visible world jumps
+  approximately every ten seconds
+
 ## [0.4.2] - 2026-07-23
 
 ### Added

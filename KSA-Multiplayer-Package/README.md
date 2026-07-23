@@ -13,7 +13,7 @@ Multiplayer mod for Kitten Space Agency v3103+
 ## Installation
 
 ### Option 1: Installer (Recommended)
-1. Run `KSA-Multiplayer-Setup-v0.4.2-beta.1.exe`.
+1. Run `KSA-Multiplayer-Setup-v0.4.3-beta.1.exe`.
 2. Select your KSA installation folder.
 3. Start the game using the **KSA with Mods** desktop shortcut.
 
@@ -138,7 +138,17 @@ KSA-Multiplayer-Package/
 
 ## Version History
 
-### v0.4.2 (Current)
+### v0.4.3 (Current)
+
+- Smooths nearby vessels using real elapsed time instead of assuming a fixed
+  client frame rate
+- Coalesces buffered movement to the newest snapshot, preventing seconds of
+  stale movement from being replayed
+- Uses a sustainable 15 Hz nearby update rate and a four-snapshot queue limit
+- Removes automatic company time jumps; time synchronization remains available
+  as an explicit player action
+
+### v0.4.2
 
 - Transfers each vessel's compressed KSA part tree so other clients can
   reconstruct and render the actual craft

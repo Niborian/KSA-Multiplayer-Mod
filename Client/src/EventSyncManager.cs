@@ -53,7 +53,7 @@ namespace KSA.Mods.Multiplayer
 
         // Nearby players need responsive updates, while distant vessels remain event-driven.
         private DateTime _lastRealtimeSyncAt = DateTime.MinValue;
-        private const double RealtimeSyncIntervalSeconds = 0.05; // 20 Hz
+        private const double RealtimeSyncIntervalSeconds = 1.0 / 15.0; // 15 Hz
         private const double NearbySyncDistanceMeters = 100.0;
         
         // Reflection for accessing private ManualControlInputs
@@ -222,7 +222,7 @@ namespace KSA.Mods.Multiplayer
             else if (nearbyPlayer && realtimeSyncDue)
             {
                 shouldSend = true;
-                eventReason = "NEARBY_PLAYER_20HZ";
+                eventReason = "NEARBY_PLAYER_15HZ";
             }
             else if (currentVehicleRegion == 0 && (currentTime - _lastAtmosphericSyncTime) >= AtmosphericSyncInterval)
             {

@@ -27,7 +27,6 @@ namespace KSA.Mods.Multiplayer
         private string? _connectionError;
         private bool _pendingDisconnectDueToMismatch;
         private bool _isWorldReady;
-        private DateTime _lastCompanyAutoSync = DateTime.MinValue;
         
         // Server heartbeat timeout (seconds)
         private const double HEARTBEAT_TIMEOUT_SECONDS = 10.0;
@@ -125,7 +124,6 @@ namespace KSA.Mods.Multiplayer
                 _syncManager?.Update(deltaTime);
                 _chatManager?.Update(deltaTime);
                 _vehicleRenderer?.Update(deltaTime);
-                AutoSyncCompanyTime();
                 // SubspaceManager doesn't need Update - player times are updated on message receive
                 
                 // Periodic heartbeat logging
@@ -178,40 +176,6 @@ namespace KSA.Mods.Multiplayer
             Dispatch.ToAuthority(new PasswordAuthMessage("oidc:" + accessToken));
             ModLogger.Log("Network",
                 $"Sent browser authentication for {playerName}; awaiting server confirmation");
-        }
-
-        private void AutoSyncCompanyTime()
-        {
-            if (!_isWorldReady || _companyManager == null || _companyManager.IsSolo ||
-                _subspaceManager == null ||
-                (DateTime.UtcNow - _lastCompanyAutoSync).TotalSeconds < 10)
-            {
-                return;
-            }
-
-            _lastCompanyAutoSync = DateTime.UtcNow;
-            string? target = null;
-            double largestPositiveDifference = SubspaceManager.SYNC_THRESHOLD_SECONDS;
-            foreach (string player in ConnectedPlayers)
-            {
-                if (player == _localPlayerName ||
-                    !_companyManager.IsMemberOfCurrentCompany(player))
-                    continue;
-
-                double difference = _subspaceManager.GetTimeDifference(player);
-                if (difference > largestPositiveDifference)
-                {
-                    largestPositiveDifference = difference;
-                    target = player;
-                }
-            }
-
-            if (target != null)
-            {
-                ModLogger.Log("Subspace",
-                    $"Company auto-sync to {target} (+{largestPositiveDifference:F1}s)");
-                _subspaceManager.SyncToPlayer(target);
-            }
         }
 
         private void OnAuthStatusReceived(AuthStatusMessage message)

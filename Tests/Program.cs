@@ -41,6 +41,23 @@ Assert(serverState?.VehicleId == "ship-1" &&
        serverState.SequenceNumber == 7,
     "VehicleState protocol schema differs between client and server.");
 
+var movementQueue = new KSA.Mods.Multiplayer.PositionUpdateQueue();
+for (int i = 1; i <= 10; i++)
+{
+    movementQueue.Enqueue(new ClientMessages.VehicleStateMessage
+    {
+        VehicleId = "ship-1",
+        OwnerPlayerName = "Pilot",
+        StateTimeSeconds = i
+    });
+}
+Assert(movementQueue.Count <= 4,
+    "Nearby movement queue retained too many stale snapshots.");
+Assert(movementQueue.TryDequeueLatest(out var newestMovement) &&
+       newestMovement?.GameTimeStamp == 10 &&
+       movementQueue.Count == 0,
+    "Nearby movement queue did not coalesce to the newest snapshot.");
+
 var designBytes = MemoryPackSerializer.Serialize(new ClientMessages.VehicleDesignSyncMessage
 {
     VehicleId = "ship-1",
