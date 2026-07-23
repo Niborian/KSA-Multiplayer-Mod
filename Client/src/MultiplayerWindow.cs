@@ -614,6 +614,15 @@ namespace KSA.Mods.Multiplayer
                     TeleportToPlayer(targetPlayer, distance);
                 }
             }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Clone ship"))
+            {
+                string targetPlayer = playerArray[_selectedTeleportPlayer];
+                CloneAndControlPlayerShip(targetPlayer);
+            }
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip("Create a controllable local copy of this player's synced ship");
         }
 
         private void KickPlayer(string playerName)
@@ -631,7 +640,9 @@ namespace KSA.Mods.Multiplayer
         private void TeleportToPlayer(string targetPlayer, float distance)
         {
             ModLogger.Log("GOTO", $"Teleport requested to {targetPlayer} at {distance}m distance");
-            
+
+            try
+            {
             var syncManager = _multiplayerManager.SyncManager;
             var vehicleRenderer = _multiplayerManager.VehicleRenderer;
             
@@ -684,23 +695,34 @@ namespace KSA.Mods.Multiplayer
             if (parent == null)
             {
                 ModLogger.Log("GOTO", $"ERROR: Parent body {parentId} not found");
+                TimedAlert.Create($"Cannot teleport: {parentId} was not found", Color.Red, 4.0);
                 return;
             }
-            
-            // Get CURRENT rendered position from remote vehicle's orbit (not stale network data)
-            // This accounts for clock drift - orbit has propagated since last network update
-            var targetPos = remoteVehicle.Orbit.StateVectors.PositionCci;
-            var targetVel = remoteVehicle.Orbit.StateVectors.VelocityCci;
+
+            if (localVehicle.Parent?.Id != parent.Id)
+            {
+                ModLogger.Log("GOTO", $"ERROR: Target orbits {parent.Id}, local vehicle orbits {localVehicle.Parent?.Id}");
+                TimedAlert.Create("Teleport requires both ships to orbit the same body", Color.Red, 5.0);
+                return;
+            }
+
+            // Propagate the last authoritative target state to our current time.
+            // Orbit.StateVectors is the orbit epoch, not necessarily the rendered
+            // current position, which made teleport appear to do nothing.
+            SimTime localTime = Universe.GetElapsedSimTime();
+            SimTime senderTime = new SimTime(targetData.SenderStateTimeSeconds);
+            Orbit targetOrbit = Orbit.CreateFromStateCci(
+                parent, senderTime, targetData.TargetPosition,
+                targetData.TargetVelocity, remoteVehicle.OrbitColor);
+            StateVectors targetState = targetOrbit.GetStateVectorsAt(localTime);
+            var targetPos = targetState.PositionCci;
+            var targetVel = targetState.VelocityCci;
             
             // Prograde unit vector
             var progradeDir = targetVel.Normalized();
             
             // Offset position (behind the target in prograde direction)
             var offsetPos = targetPos - progradeDir * distance;
-            
-            // Use LOCAL time for teleporting LOCAL vehicle
-            // (Remote vehicles use sender's time, but our vehicle must use our time)
-            SimTime localTime = Universe.GetElapsedSimTime();
             
             // Create new orbit for local vehicle at offset position with same velocity
             Orbit orbit = Orbit.CreateFromStateCci(parent, localTime, offsetPos, targetVel, localVehicle.OrbitColor);
@@ -718,6 +740,42 @@ namespace KSA.Mods.Multiplayer
             
             // Force remote vehicle to resync visual to network position
             targetData.SituationChanged = true;
+            Universe.CurrentSystem?.UpdatePerFrameData();
+            TimedAlert.Create($"Teleported near {targetPlayer}", Color.Green, 4.0);
+            }
+            catch (Exception ex)
+            {
+                ModLogger.Log("GOTO", $"ERROR: Teleport failed: {ex}");
+                TimedAlert.Create($"Teleport failed: {ex.Message}", Color.Red, 5.0);
+            }
+        }
+
+        private void CloneAndControlPlayerShip(string targetPlayer)
+        {
+            var syncManager = _multiplayerManager.SyncManager;
+            var vehicleRenderer = _multiplayerManager.VehicleRenderer;
+            if (syncManager == null || vehicleRenderer == null)
+                return;
+
+            foreach (var pair in syncManager.GetRemoteVehicles())
+            {
+                if (!pair.Value.OwnerName.Equals(targetPlayer, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                Vehicle? vehicle = vehicleRenderer.ClaimRemoteVehicleCopy(pair.Key);
+                if (vehicle == null)
+                    break;
+
+                Program.GetMainCamera().SetFollow(
+                    vehicle, tidalLocking: false, changeControl: true, alert: true);
+                TimedAlert.Create(
+                    $"Cloned {targetPlayer}'s ship. You now control the copy.",
+                    Color.Green, 5.0);
+                ModLogger.Log("GOTO", $"Cloned and took control of {pair.Key} as {vehicle.Id}");
+                return;
+            }
+
+            TimedAlert.Create($"No synced ship found for {targetPlayer}", Color.Red, 4.0);
         }
         
         /// <summary>

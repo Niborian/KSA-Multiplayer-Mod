@@ -71,6 +71,19 @@ namespace KSA.Mods.Multiplayer
             return _remoteVehicles.TryGetValue(key, out var vehicle) ? vehicle : null;
         }
 
+        public Vehicle? ClaimRemoteVehicleCopy(string key)
+        {
+            if (!_remoteVehicles.Remove(key, out Vehicle? vehicle))
+                return null;
+
+            _currentUpdates.TryRemove(key, out _);
+            PositionUpdateQueue.RemoveQueue(key);
+            _syncManager.ClaimRemoteVehicleCopy(key);
+            VehiclePatches.UnregisterRemoteVehicle(vehicle);
+            Log($"Shared ship cloned for local control: {key} -> {vehicle.Id}");
+            return vehicle;
+        }
+
         /// <summary>
         /// Called every frame to update remote vehicles
         /// </summary>

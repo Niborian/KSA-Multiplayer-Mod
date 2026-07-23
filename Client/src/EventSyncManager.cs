@@ -16,6 +16,7 @@ namespace KSA.Mods.Multiplayer
     {
         private readonly NetworkManager _networkManager;
         private readonly Dictionary<string, RemoteVehicleData> _remoteVehicles;
+        private readonly HashSet<string> _claimedRemoteVehicleKeys = new HashSet<string>();
         private readonly HashSet<string> _designsSent;
         private string? _localPlayerName;
         private uint _sequenceNumber = 0;
@@ -446,6 +447,8 @@ namespace KSA.Mods.Multiplayer
                 return;
             
             string key = $"{msg.OwnerPlayerName}_{msg.VehicleId}";
+            if (_claimedRemoteVehicleKeys.Contains(key))
+                return;
             bool isSurface = msg.Situation >= 2;
             string frameStr = isSurface ? "CCF" : "CCI";
             
@@ -524,6 +527,8 @@ namespace KSA.Mods.Multiplayer
                 return;
             
             string key = $"{msg.OwnerPlayerName}_{msg.VehicleId}";
+            if (_claimedRemoteVehicleKeys.Contains(key))
+                return;
             
             // VESSEL SWITCH: Remove any OTHER vehicles from this player
             var keysToRemove = new List<string>();
@@ -559,10 +564,19 @@ namespace KSA.Mods.Multiplayer
 
         public void SetLocalPlayerName(string playerName) => _localPlayerName = playerName;
         public IReadOnlyDictionary<string, RemoteVehicleData> GetRemoteVehicles() => _remoteVehicles;
+
+        public void ClaimRemoteVehicleCopy(string key)
+        {
+            _claimedRemoteVehicleKeys.Add(key);
+            _remoteVehicles.Remove(key);
+            PositionUpdateQueue.RemoveQueue(key);
+            Log($"Detached shared ship copy from remote owner: {key}");
+        }
         
         public void Reset()
         {
             _remoteVehicles.Clear();
+            _claimedRemoteVehicleKeys.Clear();
             _designsSent.Clear();
             _initialStateSent = false;
             _eventCount = 0;
@@ -601,6 +615,8 @@ namespace KSA.Mods.Multiplayer
             double3 positionCci, double3 velocityCci, doubleQuat orientationCci, double stateTimeSeconds)
         {
             string key = $"{ownerName}_{vehicleId}";
+            if (_claimedRemoteVehicleKeys.Contains(key))
+                return;
             
             if (!_remoteVehicles.ContainsKey(key))
             {

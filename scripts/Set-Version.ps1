@@ -43,7 +43,8 @@ foreach ($replacement in $replacements) {
     if ($updated -eq $content) {
         throw "Version marker not found in $($replacement.Path)"
     }
-    Set-Content -LiteralPath $path -Value $updated -Encoding UTF8
+    $normalized = $updated.TrimEnd("`r", "`n") + [Environment]::NewLine
+    [IO.File]::WriteAllText($path, $normalized, [Text.UTF8Encoding]::new($false))
 }
 
 Write-Host "KSA Multiplayer version updated to $Version"

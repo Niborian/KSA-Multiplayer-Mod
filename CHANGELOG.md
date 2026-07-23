@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.7] - 2026-07-23
+
+### Added
+- A **Clone ship** action that detaches a synced remote craft as a controllable
+  local copy without taking control away from its original owner
+
+### Fixed
+- Removed the sender-side chat echo that duplicated the authority-confirmed
+  message
+- Updated explicit time synchronization for KSA 2026.7's `SimStep` clock
+- Propagated teleport targets to the current local simulation time and reports
+  unsupported cross-body teleports instead of failing silently
+
 ## [0.3.6] - 2026-07-23
 
 ### Added
