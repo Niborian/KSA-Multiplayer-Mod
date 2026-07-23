@@ -68,17 +68,24 @@ namespace KSA.Mods.Multiplayer
 
         #region Interpolation Fields
 
-        private const double MinInterpolationDuration = 0.02;
-        private const double MaxInterpolationDuration = 0.25;
+        private const double MinInterpolationDuration = 0.04;
+        private const double MaxInterpolationDuration = 0.12;
+        private double _interpolationStartedAtSeconds;
         public double TimeDifference { get; private set; }
         public double ExtraInterpolationTime { get; private set; }
-        public bool InterpolationFinished => Target == null || CurrentFrame >= NumFrames;
+        public bool InterpolationFinished => Target == null ||
+            GetMonotonicSeconds() - _interpolationStartedAtSeconds >=
+                InterpolationDuration;
         
         public double InterpolationDuration => Target == null ? 0 :
             Math.Clamp(Target.ArrivalTimeSeconds - ArrivalTimeSeconds,
                 MinInterpolationDuration, MaxInterpolationDuration);
         
-        public float LerpPercentage => NumFrames > 0 ? Math.Clamp(CurrentFrame / NumFrames, 0f, 1f) : 1f;
+        public float LerpPercentage => Target == null ? 1f :
+            (float)Math.Clamp(
+                (GetMonotonicSeconds() - _interpolationStartedAtSeconds) /
+                    InterpolationDuration,
+                0, 1);
         public float CurrentFrame { get; set; }
         public int NumFrames => (int)(InterpolationDuration / FixedDeltaTime) + 1;
         
@@ -135,6 +142,12 @@ namespace KSA.Mods.Multiplayer
             KsaOrbit = other.KsaOrbit;
         }
 
+        private void StartInterpolationNow()
+        {
+            _interpolationStartedAtSeconds = GetMonotonicSeconds();
+            CurrentFrame = 0;
+        }
+
         public static double GetMonotonicSeconds() =>
             Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
@@ -174,7 +187,9 @@ namespace KSA.Mods.Multiplayer
             if (InterpolationFinished)
             {
                 var queue = PositionUpdateQueue.GetQueue(VehicleKey);
-                if (queue != null && queue.TryDequeue(out var nextTarget) && nextTarget != null)
+                if (queue != null &&
+                    queue.TryDequeueLatest(out var nextTarget) &&
+                    nextTarget != null)
                 {
                     // Save old situation before copying
                     byte oldSituation = Situation;
@@ -191,8 +206,6 @@ namespace KSA.Mods.Multiplayer
                         CopyFrom(Target);
                     }
                     
-                    CurrentFrame = 0;
-                    
                     if (Target != null)
                     {
                         Target.CopyFrom(nextTarget);
@@ -201,6 +214,7 @@ namespace KSA.Mods.Multiplayer
                     {
                         Target = nextTarget;
                     }
+                    StartInterpolationNow();
                     
                     // Detect situation TYPE change (orbital ↔ surface)
                     // If transitioning from orbital (CCI) to surface (CCF), snap CCF coordinates

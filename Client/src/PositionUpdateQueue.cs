@@ -26,7 +26,9 @@ namespace KSA.Mods.Multiplayer
         private readonly ConcurrentBag<VesselPositionUpdate> _pool = new();
         
         /// <summary>Maximum queue size to prevent memory issues</summary>
-        private const int MaxQueueSize = 50;
+        // Keep only a tiny interpolation buffer. At 15-20 Hz, fifty packets
+        // represented several seconds of visible input latency.
+        private const int MaxQueueSize = 4;
         
         private static void Log(string msg) => ModLogger.Log(LogName, msg);
         
@@ -123,6 +125,22 @@ namespace KSA.Mods.Multiplayer
         public bool TryDequeue(out VesselPositionUpdate? update)
         {
             return _queue.TryDequeue(out update);
+        }
+
+        /// <summary>
+        /// Drain queued snapshots and return only the newest. Remote rendering
+        /// should follow current state rather than replaying stale movement.
+        /// </summary>
+        public bool TryDequeueLatest(out VesselPositionUpdate? update)
+        {
+            update = null;
+            while (_queue.TryDequeue(out VesselPositionUpdate? candidate))
+            {
+                if (update != null)
+                    Recycle(update);
+                update = candidate;
+            }
+            return update != null;
         }
         
         /// <summary>
