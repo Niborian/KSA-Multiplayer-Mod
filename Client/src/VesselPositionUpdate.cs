@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using Brutal.Numerics;
 using KSA;
 using KSA.Mods.Multiplayer.Messages;
@@ -60,17 +61,22 @@ namespace KSA.Mods.Multiplayer
         /// <summary>Network latency for this update</summary>
         public float PingSec { get; set; }
 
+        /// <summary>Monotonic local arrival time used for real-time interpolation.</summary>
+        public double ArrivalTimeSeconds { get; set; }
+
         #endregion
 
         #region Interpolation Fields
 
-        private double MaxInterpolationDuration => 2.0;
+        private const double MinInterpolationDuration = 0.02;
+        private const double MaxInterpolationDuration = 0.25;
         public double TimeDifference { get; private set; }
         public double ExtraInterpolationTime { get; private set; }
         public bool InterpolationFinished => Target == null || CurrentFrame >= NumFrames;
         
-        public double InterpolationDuration => Target == null ? 0 : 
-            Math.Max(0, Math.Min(Target.GameTimeStamp - GameTimeStamp + ExtraInterpolationTime, MaxInterpolationDuration));
+        public double InterpolationDuration => Target == null ? 0 :
+            Math.Clamp(Target.ArrivalTimeSeconds - ArrivalTimeSeconds,
+                MinInterpolationDuration, MaxInterpolationDuration);
         
         public float LerpPercentage => NumFrames > 0 ? Math.Clamp(CurrentFrame / NumFrames, 0f, 1f) : 1f;
         public float CurrentFrame { get; set; }
@@ -107,6 +113,7 @@ namespace KSA.Mods.Multiplayer
             GameTimeStamp = msg.StateTimeSeconds;
             Situation = msg.Situation;
             PingSec = 0;
+            ArrivalTimeSeconds = GetMonotonicSeconds();
         }
 
         public void CopyFrom(VesselPositionUpdate other)
@@ -124,8 +131,12 @@ namespace KSA.Mods.Multiplayer
             GameTimeStamp = other.GameTimeStamp;
             Situation = other.Situation;
             PingSec = other.PingSec;
+            ArrivalTimeSeconds = other.ArrivalTimeSeconds;
             KsaOrbit = other.KsaOrbit;
         }
+
+        public static double GetMonotonicSeconds() =>
+            Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
 
         #endregion
 

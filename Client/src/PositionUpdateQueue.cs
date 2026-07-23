@@ -103,6 +103,7 @@ namespace KSA.Mods.Multiplayer
             update.GameTimeStamp = msg.StateTimeSeconds;
             update.Situation = msg.Situation;
             update.PingSec = 0;
+            update.ArrivalTimeSeconds = VesselPositionUpdate.GetMonotonicSeconds();
             
             // Limit queue size - drop oldest if full
             while (_queue.Count >= MaxQueueSize)

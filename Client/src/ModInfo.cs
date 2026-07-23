@@ -1,4 +1,4 @@
-﻿namespace KSA.Mods.Multiplayer
+namespace KSA.Mods.Multiplayer
 {
     /// <summary>
     /// Central location for mod metadata - version, author, links.
@@ -7,7 +7,7 @@
     public static class ModInfo
     {
         public const string Name = "KSA Multiplayer Mod";
-        public const string Version = "0.3.7";
+        public const string Version = "0.3.8";
         public const string Author = "Niborian";
         public const string OriginalAuthor = "RacerX";
         public const string GitHubUrl = "https://github.com/Niborian/KSA-Multiplayer-Mod";

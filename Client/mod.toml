@@ -1,6 +1,6 @@
-﻿id      = "Multiplayer"
+id      = "Multiplayer"
 name    = "KSA Multiplayer"
-version = "0.3.7"
+version = "0.3.8"
 author  = "Niborian"
 
 [starmap]

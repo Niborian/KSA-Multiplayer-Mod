@@ -47,6 +47,11 @@ namespace KSA.Mods.Multiplayer
         // Atmospheric flight periodic sync (prevents stale data during steady descent)
         private double _lastAtmosphericSyncTime = 0;
         private const double AtmosphericSyncInterval = 0.5; // Force sync every 0.5s during atmospheric flight
+
+        // Nearby players need responsive updates, while distant vessels remain event-driven.
+        private DateTime _lastRealtimeSyncAt = DateTime.MinValue;
+        private const double RealtimeSyncIntervalSeconds = 0.05; // 20 Hz
+        private const double NearbySyncDistanceMeters = 100.0;
         
         // Reflection for accessing private ManualControlInputs
         private static readonly FieldInfo? _controlInputsField = typeof(Vehicle).GetField("_manualControlInputs", 
@@ -162,6 +167,9 @@ namespace KSA.Mods.Multiplayer
             // Currently maneuvering?
             bool inputManeuvering = (engineOn && throttle > 0.01f) || thrusterFlags != 0;
             bool anyManeuvering = inputManeuvering || isThrusting;
+            bool realtimeSyncDue =
+                (DateTime.UtcNow - _lastRealtimeSyncAt).TotalSeconds >= RealtimeSyncIntervalSeconds;
+            bool nearbyPlayer = IsRemotePlayerNearby(vehicle);
             
             // EVENT DETECTION: Send only when something changes
             bool shouldSend = false;
@@ -200,11 +208,16 @@ namespace KSA.Mods.Multiplayer
                 shouldSend = true;
                 eventReason = $"INPUT_CHANGED: Engine={engineOn}, Throttle={throttle:F2}, RCS={thrusterFlags}";
             }
-            else if (anyManeuvering)
+            else if (anyManeuvering && realtimeSyncDue)
             {
-                // Only send while maneuvering, not constantly
+                // Cap continuous maneuver updates to avoid flooding the server.
                 shouldSend = true;
                 eventReason = $"MANEUVERING: VelChange={velChangeRate:F2}m/s²";
+            }
+            else if (nearbyPlayer && realtimeSyncDue)
+            {
+                shouldSend = true;
+                eventReason = "NEARBY_PLAYER_20HZ";
             }
             else if (currentVehicleRegion == 0 && (currentTime - _lastAtmosphericSyncTime) >= AtmosphericSyncInterval)
             {
@@ -226,6 +239,7 @@ namespace KSA.Mods.Multiplayer
                 SendVehicleState(vehicle, _localPlayerName, anyManeuvering);
                 _lastSentVelocity = currentVel;
                 _lastEventTime = currentTime;
+                _lastRealtimeSyncAt = DateTime.UtcNow;
                 _initialStateSent = true;
                 
                 // Reset atmospheric sync timer whenever we send during atmospheric flight
@@ -239,6 +253,40 @@ namespace KSA.Mods.Multiplayer
             _prevEngineOn = engineOn;
             _prevThrottle = throttle;
             _prevThrusterFlags = thrusterFlags;
+        }
+
+        private bool IsRemotePlayerNearby(Vehicle localVehicle)
+        {
+            string localParentId = localVehicle.Parent?.Id ?? string.Empty;
+            if (string.IsNullOrEmpty(localParentId))
+                return false;
+
+            double3 localPosition;
+            try
+            {
+                localVehicle.GetPhysicsStatesMutable().GetStatesCci(
+                    out localPosition, out _, out _);
+            }
+            catch
+            {
+                localPosition = localVehicle.Orbit.StateVectors.PositionCci;
+            }
+
+            DateTime now = DateTime.UtcNow;
+            foreach (RemoteVehicleData remote in _remoteVehicles.Values)
+            {
+                if (!remote.HasCurrentState ||
+                    remote.ParentBodyId != localParentId ||
+                    (now - remote.LastUpdate).TotalSeconds > 2.0)
+                {
+                    continue;
+                }
+
+                if ((remote.TargetPosition - localPosition).Length() <= NearbySyncDistanceMeters)
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -309,51 +357,30 @@ namespace KSA.Mods.Multiplayer
         {
             Celestial? parentCelestial = vehicle.Parent as Celestial;
             
-            // Get physics frame and situation from kinematic states
-            ref readonly var kinStates = ref vehicle.KinematicStates;
+            // Read the live physics state. Orbit.StateVectors can lag behind a
+            // rolling or landed vehicle and made nearby distance checks inaccurate.
             ref readonly var bubbleOrigin = ref vehicle.BubbleOrigin;
             byte physFrame = (byte)bubbleOrigin.BubFrame; // 0=CCI, 1=CCF
             byte situation = (byte)vehicle.Situation;
             bool isSurfaceContact = situation >= 2; // Rolling, Landed, Sailing, Floating
             
-            double stateTime = vehicle.Orbit.StateVectors.StateTime.Seconds();
+            double stateTime = Universe.GetElapsedSimTime().Seconds();
             
             // CCI coordinates (always send for compatibility)
-            double3 positionCci = vehicle.Orbit.StateVectors.PositionCci;
-            double3 velocityCci = vehicle.Orbit.StateVectors.VelocityCci;
+            double3 positionCci;
+            double3 velocityCci;
             
             // CCF coordinates (for surface situations)
             double3 positionCcf = double3.Zero;
             double3 velocityCcf = double3.Zero;
             doubleQuat body2Frame = doubleQuat.Identity;
+
+            var physicsStates = vehicle.GetPhysicsStatesMutable();
+            physicsStates.GetStatesCci(out positionCci, out velocityCci, out doubleQuat body2Cci);
             
             if (isSurfaceContact && parentCelestial != null)
             {
-                // Get CCF coordinates from kinematic states
-                if (bubbleOrigin.BubFrame == BubbleFrame.Ccf)
-                {
-                    positionCcf = bubbleOrigin.PositionBub + kinStates.PositionPhys;
-                    velocityCcf = bubbleOrigin.VelocityBub + kinStates.VelocityPhys;
-                    // Body2Ccf orientation
-                    body2Frame = kinStates.Body2Phys;
-                }
-                else
-                {
-                    // Convert CCI to CCF
-                    SimTime simTime = new SimTime(stateTime);
-                    doubleQuat cci2Ccf = parentCelestial.GetCci2Ccf(simTime);
-                    double angularVel = parentCelestial.GetAngularVelocity();
-                    double3 omega = new double3(0, 0, angularVel);
-                    
-                    positionCcf = positionCci.Transform(cci2Ccf);
-                    double3 rotationalVel = double3.Cross(omega, positionCci);
-                    velocityCcf = (velocityCci - rotationalVel).Transform(cci2Ccf);
-                    
-                    // Convert body orientation to CCF
-                    doubleQuat cce2Cci = parentCelestial.GetCce2Cci();
-                    doubleQuat body2Cci = doubleQuat.Concatenate(vehicle.Body2Cce, cce2Cci);
-                    body2Frame = doubleQuat.Concatenate(body2Cci, cci2Ccf);
-                }
+                physicsStates.GetStatesCcf(out positionCcf, out velocityCcf, out body2Frame);
                 
                 // Throttle high-frequency surface state logging
                 ModLogger.LogThrottled(LogName, "SURFACE_STATE",
@@ -361,9 +388,7 @@ namespace KSA.Mods.Multiplayer
             }
             else
             {
-                // Orbital - use CCI orientation
-                doubleQuat cce2Cci = parentCelestial?.GetCce2Cci() ?? doubleQuat.Identity;
-                body2Frame = doubleQuat.Concatenate(vehicle.Body2Cce, cce2Cci);
+                body2Frame = body2Cci;
             }
             
             // Get control inputs
@@ -480,6 +505,8 @@ namespace KSA.Mods.Multiplayer
             
             v.TargetPosition = new double3(msg.PositionCciX, msg.PositionCciY, msg.PositionCciZ);
             v.TargetVelocity = new double3(msg.VelocityCciX, msg.VelocityCciY, msg.VelocityCciZ);
+            v.TargetPositionCcf = new double3(msg.PositionCcfX, msg.PositionCcfY, msg.PositionCcfZ);
+            v.TargetVelocityCcf = new double3(msg.VelocityCcfX, msg.VelocityCcfY, msg.VelocityCcfZ);
             v.TargetOrientation = new doubleQuat(msg.OrientationX, msg.OrientationY, msg.OrientationZ, msg.OrientationW);
             v.ParentBodyId = msg.ParentBodyId ?? "Earth";
             v.LastUpdate = DateTime.UtcNow;
@@ -581,6 +608,7 @@ namespace KSA.Mods.Multiplayer
             _initialStateSent = false;
             _eventCount = 0;
             _prevSimulationSpeed = 1.0;
+            _lastRealtimeSyncAt = DateTime.MinValue;
             _lastControlledVehicleId = null;
             PositionUpdateQueue.ClearAllQueues();
             Log("EventSyncManager RESET");
@@ -661,6 +689,8 @@ namespace KSA.Mods.Multiplayer
             public double3 TargetPosition { get; set; }
             public double3 CurrentVelocity { get; set; }
             public double3 TargetVelocity { get; set; }
+            public double3 TargetPositionCcf { get; set; }
+            public double3 TargetVelocityCcf { get; set; }
             public doubleQuat CurrentOrientation { get; set; } = doubleQuat.Identity;
             public doubleQuat TargetOrientation { get; set; } = doubleQuat.Identity;
             public string ParentBodyId { get; set; } = string.Empty;

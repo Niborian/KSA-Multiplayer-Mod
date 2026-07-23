@@ -706,32 +706,53 @@ namespace KSA.Mods.Multiplayer
                 return;
             }
 
-            // Propagate the last authoritative target state to our current time.
-            // Orbit.StateVectors is the orbit epoch, not necessarily the rendered
-            // current position, which made teleport appear to do nothing.
             SimTime localTime = Universe.GetElapsedSimTime();
-            SimTime senderTime = new SimTime(targetData.SenderStateTimeSeconds);
-            Orbit targetOrbit = Orbit.CreateFromStateCci(
-                parent, senderTime, targetData.TargetPosition,
-                targetData.TargetVelocity, remoteVehicle.OrbitColor);
-            StateVectors targetState = targetOrbit.GetStateVectorsAt(localTime);
-            var targetPos = targetState.PositionCci;
-            var targetVel = targetState.VelocityCci;
-            
-            // Prograde unit vector
-            var progradeDir = targetVel.Normalized();
-            
-            // Offset position (behind the target in prograde direction)
-            var offsetPos = targetPos - progradeDir * distance;
-            
-            // Create new orbit for local vehicle at offset position with same velocity
+            double3 targetPos;
+            double3 targetVel;
+            double3 offsetDirection;
+
+            if (targetData.LastSituation >= 2)
+            {
+                // Surface states stay fixed to the rotating body and cannot be
+                // propagated as Kepler orbits.
+                doubleQuat ccf2Cci = parent.GetCcf2Cci(localTime);
+                targetPos = targetData.TargetPositionCcf.Transform(ccf2Cci);
+                double3 omega = new double3(0, 0, parent.GetAngularVelocity());
+                targetVel = targetData.TargetVelocityCcf.Transform(ccf2Cci) +
+                    double3.Cross(omega, targetPos);
+
+                double3 horizontalDirection = targetData.TargetVelocityCcf;
+                if (horizontalDirection.Length() < 0.1)
+                {
+                    double3 up = targetData.TargetPositionCcf.Normalized();
+                    double3 reference = Math.Abs(up.Z) < 0.9
+                        ? new double3(0, 0, 1)
+                        : new double3(0, 1, 0);
+                    horizontalDirection = double3.Cross(up, reference);
+                }
+
+                offsetDirection = horizontalDirection.Normalized().Transform(ccf2Cci);
+            }
+            else
+            {
+                // Propagate orbital state from the sender epoch to our current time.
+                SimTime senderTime = new SimTime(targetData.SenderStateTimeSeconds);
+                Orbit targetOrbit = Orbit.CreateFromStateCci(
+                    parent, senderTime, targetData.TargetPosition,
+                    targetData.TargetVelocity, remoteVehicle.OrbitColor);
+                StateVectors targetState = targetOrbit.GetStateVectorsAt(localTime);
+                targetPos = targetState.PositionCci;
+                targetVel = targetState.VelocityCci;
+                offsetDirection = targetVel.Normalized();
+            }
+
+            double3 offsetPos = targetPos - offsetDirection * distance;
+
+            // KSA's native teleport updates analytic, kinematic, bubble, and
+            // physics state together. SetFlightPlan alone only moved the orbit.
             Orbit orbit = Orbit.CreateFromStateCci(parent, localTime, offsetPos, targetVel, localVehicle.OrbitColor);
-            localVehicle.SetFlightPlan(new FlightPlan(orbit, new KeyHash((uint)localVehicle.Id.GetHashCode())));
+            localVehicle.Teleport(orbit, null, null);
             localVehicle.UpdatePerFrameData();
-            
-            // CRITICAL: Update KinematicStates.Time to match the new orbit's state time
-            // Without this, KSA throws "Populating kinematic states from outdated analytic states"
-            UpdateVehicleKinematicStates(localVehicle, orbit.StateVectors);
             
             ModLogger.Log("GOTO", $"SUCCESS: Teleported to {targetPlayer} at {distance}m distance");
             ModLogger.Log("GOTO", $"  Target pos: ({targetPos.X:F0},{targetPos.Y:F0},{targetPos.Z:F0})");
