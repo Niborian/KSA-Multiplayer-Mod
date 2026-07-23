@@ -13,7 +13,7 @@ Multiplayer mod for Kitten Space Agency v3103+
 ## Installation
 
 ### Option 1: Installer (Recommended)
-1. Run `KSA-Multiplayer-Setup-v0.3.7-beta.1.exe`.
+1. Run `KSA-Multiplayer-Setup-v0.3.8-beta.1.exe`.
 2. Select your KSA installation folder.
 3. Start the game using the **KSA with Mods** desktop shortcut.
 
@@ -139,7 +139,14 @@ KSA-Multiplayer-Package/
 
 ## Version History
 
-### v0.3.7 (Current)
+### v0.3.8 (Current)
+
+- Uses KSA's native teleport path for both orbital and surface vehicles
+- Sends live physics coordinates instead of stale analytic surface positions
+- Synchronizes players at 20 Hz while they are within 100 metres
+- Smooths close-range movement using real packet arrival timing
+
+### v0.3.7
 
 - Prevents the sender's chat message from being echoed twice
 - Repairs explicit time synchronization for KSA 2026.7

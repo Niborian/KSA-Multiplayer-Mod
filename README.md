@@ -40,7 +40,7 @@ runtime, so players do not need to maintain either dependency separately.
 
 ### Using the Installer (Recommended)
 
-1. Download `KSA-Multiplayer-Setup-v0.3.7-beta.1.exe` from [Releases](https://github.com/Niborian/KSA-Multiplayer-Mod/releases).
+1. Download `KSA-Multiplayer-Setup-v0.3.8-beta.1.exe` from [Releases](https://github.com/Niborian/KSA-Multiplayer-Mod/releases).
 2. Run the installer and select your KSA installation folder.
 3. Launch the game using the **KSA with Mods** desktop shortcut.
 
@@ -83,7 +83,7 @@ automatically, including its private .NET runtime.
 2. The server will start and display:
    ```
    ╔══════════════════════════════════════════╗
-   ║      KSA DEDICATED SERVER v0.3.7         ║
+   ║      KSA DEDICATED SERVER v0.3.8         ║
    ╚══════════════════════════════════════════╝
    Server: KSA Multiplayer Server
    Port: 7777, Max Players: 8
