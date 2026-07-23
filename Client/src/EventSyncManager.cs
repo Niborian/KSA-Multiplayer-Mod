@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using Brutal.Numerics;
 using KSA;
@@ -346,18 +348,56 @@ namespace KSA.Mods.Multiplayer
         private void SendVehicleDesign(Vehicle vehicle, string playerName)
         {
             string templateId = vehicle.BodyTemplate?.Id ?? vehicle.Id;
+            byte[] compressedDesignXml = SerializeVehicleDesign(vehicle);
             
-            Log($"SENDING DESIGN - Player: {playerName}, Vehicle: {vehicle.Id}, Template: {templateId}");
+            Log($"SENDING DESIGN - Player: {playerName}, Vehicle: {vehicle.Id}, " +
+                $"Template: {templateId}, Payload: {compressedDesignXml.Length} bytes");
             
             var msg = new VehicleDesignSyncMessage
             {
                 VehicleId = vehicle.Id,
                 OwnerPlayerName = playerName,
                 TemplateId = templateId,
-                SequenceNumber = ++_sequenceNumber
+                SequenceNumber = ++_sequenceNumber,
+                CompressedDesignXml = compressedDesignXml
             };
             
             _networkManager.SendMessageToAll(msg);
+        }
+
+        private static byte[] SerializeVehicleDesign(Vehicle vehicle)
+        {
+            try
+            {
+                VehicleData snapshot = vehicle.SerializeSave();
+                var design = new VehicleSaveData
+                {
+                    Id = snapshot.Id,
+                    RootPartInstance = snapshot.RootPartInstance,
+                    Character = snapshot.Character,
+                    ActiveSequence = snapshot.ActiveSequence,
+                    SequenceEnvironments = snapshot.SequenceEnvironments,
+                    FuelLinks = snapshot.FuelLinks
+                };
+
+                using var xml = new MemoryStream();
+                XmlHelper.SerializeWithoutNaN(
+                    VehicleSaves.VehicleSerializer, design, xml);
+                xml.Position = 0;
+                using var compressed = new MemoryStream();
+                using (var brotli = new BrotliStream(
+                    compressed, CompressionLevel.Fastest, leaveOpen: true))
+                {
+                    xml.CopyTo(brotli);
+                }
+                return compressed.ToArray();
+            }
+            catch (Exception ex)
+            {
+                ModLogger.LogAlways(LogName,
+                    $"DESIGN SERIALIZATION FAILED for {vehicle.Id}: {ex}");
+                return Array.Empty<byte>();
+            }
         }
 
         private void SendVehicleState(Vehicle vehicle, string playerName, bool isManeuvering)
@@ -569,6 +609,8 @@ namespace KSA.Mods.Multiplayer
             if (_remoteVehicles.ContainsKey(key))
             {
                 _remoteVehicles[key].TemplateId = msg.TemplateId;
+                _remoteVehicles[key].CompressedDesignXml =
+                    msg.CompressedDesignXml ?? Array.Empty<byte>();
             }
             else
             {
@@ -577,6 +619,8 @@ namespace KSA.Mods.Multiplayer
                     VehicleId = msg.VehicleId ?? string.Empty,
                     OwnerName = msg.OwnerPlayerName ?? string.Empty,
                     TemplateId = msg.TemplateId,
+                    CompressedDesignXml =
+                        msg.CompressedDesignXml ?? Array.Empty<byte>(),
                     LastUpdate = DateTime.UtcNow
                 };
             }
@@ -710,6 +754,7 @@ namespace KSA.Mods.Multiplayer
             public string OwnerName { get; set; } = string.Empty;
             public DateTime LastUpdate { get; set; }
             public string? TemplateId { get; set; }
+            public byte[] CompressedDesignXml { get; set; } = Array.Empty<byte>();
             public double3 CurrentPosition { get; set; }
             public double3 TargetPosition { get; set; }
             public double3 CurrentVelocity { get; set; }

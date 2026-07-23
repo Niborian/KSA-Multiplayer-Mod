@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-07-23
+
+### Added
+- Compressed KSA part-tree transfer for exact remote-vessel reconstruction
+- Design payload compatibility tests across the client and server schemas
+
+### Fixed
+- Remote craft now render even when their locally created template ID does not
+  exist in another player's `ModLibrary`
+- Failed remote-vessel creation is retried at a bounded interval instead of
+  every frame, preventing excessive logging and avoidable client load
+- The local proxy fallback is cached before the empty-session overlay hides
+  pre-existing vessels
+
 ## [0.4.1] - 2026-07-23
 
 ### Added

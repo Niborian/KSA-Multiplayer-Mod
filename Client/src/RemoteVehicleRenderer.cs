@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using KSA;
 using Brutal.Numerics;
@@ -34,6 +36,7 @@ namespace KSA.Mods.Multiplayer
         
         /// <summary>Track templates we've already warned about (to avoid spam)</summary>
         private readonly HashSet<string> _warnedMissingTemplates;
+        private readonly Dictionary<string, DateTime> _nextCreationAttempts;
         
         /// <summary>Flag indicating we're creating a remote KittenEva (for Harmony patch)</summary>
         public static bool _creatingRemoteKittenEva = false;
@@ -61,6 +64,7 @@ namespace KSA.Mods.Multiplayer
             _remoteVehicles = new Dictionary<string, Vehicle>();
             _currentUpdates = new ConcurrentDictionary<string, VesselPositionUpdate>();
             _warnedMissingTemplates = new HashSet<string>();
+            _nextCreationAttempts = new Dictionary<string, DateTime>();
             Log("RemoteVehicleRenderer initialized (LMP-style interpolation)");
         }
         
@@ -102,8 +106,15 @@ namespace KSA.Mods.Multiplayer
                 
                 if (!_remoteVehicles.ContainsKey(key))
                 {
-                    if (data.HasCurrentState && !string.IsNullOrEmpty(data.TemplateId))
+                    bool canRetry = !_nextCreationAttempts.TryGetValue(
+                        key, out DateTime nextAttempt) ||
+                        DateTime.UtcNow >= nextAttempt;
+                    if (data.HasCurrentState &&
+                        !string.IsNullOrEmpty(data.TemplateId) &&
+                        canRetry)
                     {
+                        _nextCreationAttempts[key] =
+                            DateTime.UtcNow.AddSeconds(2);
                         CreateRemoteVehicle(key, data);
                     }
                 }
@@ -226,37 +237,51 @@ namespace KSA.Mods.Multiplayer
                 return;
             }
             
-            VehicleTemplate? template = null;
-            try { template = ModLibrary.Get<VehicleTemplate>(data.TemplateId); }
-            catch (Exception ex) { Log($"Template error: {ex.Message}"); }
-            
-            if (template == null)
+            Vehicle? remoteVehicle = TryCreateFromSharedDesign(
+                vehicleId, parentCelestial, data);
+            if (remoteVehicle == null)
             {
-                // Locally-created designs may not exist in another player's
-                // ModLibrary. Use their current craft as a visible proxy until
-                // full part-tree serialization is available.
-                template = Program.ControlledVehicle?.BodyTemplate as VehicleTemplate;
-                if (!_warnedMissingTemplates.Contains(data.TemplateId))
+                VehicleTemplate? template = null;
+                try { template = ModLibrary.Get<VehicleTemplate>(data.TemplateId); }
+                catch (Exception ex)
                 {
-                    _warnedMissingTemplates.Add(data.TemplateId);
-                    string alertMsg = template == null
-                        ? $"{playerName} has vessel '{data.TemplateId}' you don't have"
-                        : $"Using a local proxy model for {playerName}'s ship";
-                    TimedAlert.Create(alertMsg, new byte4(255, 165, 0, 255), 5.0);  // Orange color
-                    Log($"MISSING TEMPLATE: {alertMsg}");
+                    Log($"Template lookup failed for '{data.TemplateId}': {ex.Message}");
+                }
+
+                if (template == null)
+                {
+                    template = Program.ControlledVehicle?.BodyTemplate as VehicleTemplate ??
+                        SessionUniverseManager.ProxyTemplate;
+                    if (!_warnedMissingTemplates.Contains(data.TemplateId))
+                    {
+                        _warnedMissingTemplates.Add(data.TemplateId);
+                        string alertMsg = template == null
+                            ? $"{playerName} has vessel '{data.TemplateId}' with no usable design"
+                            : $"Using a local proxy model for {playerName}'s ship";
+                        TimedAlert.Create(
+                            alertMsg, new byte4(255, 165, 0, 255), 5.0);
+                        Log($"MISSING TEMPLATE: {alertMsg}");
+                    }
                 }
                 if (template == null)
                     return;
+
+                try
+                {
+                    remoteVehicle = template.CreateInto(
+                        Universe.CurrentSystem, parentCelestial, vehicleId);
+                    Log($"Template CreateInto succeeded for {vehicleId}");
+                }
+                catch (Exception ex)
+                {
+                    ModLogger.LogAlways(LogName,
+                        $"TEMPLATE CREATION FAILED for {vehicleId}: {ex}");
+                    return;
+                }
             }
-            
-            Vehicle? remoteVehicle = null;
+
             try
             {
-                // The current KSA factory creates normal craft and EVA kittens, builds
-                // their part tree, and registers them with the system and parent.
-                remoteVehicle = template.CreateInto(Universe.CurrentSystem, parentCelestial, vehicleId);
-                Log($"CreateInto succeeded for {vehicleId}");
-
                 SimTime localTime = Universe.GetElapsedSimTime();
                 double3 positionCci = data.TargetPosition;
                 double3 velocityCci = data.TargetVelocity;
@@ -307,9 +332,83 @@ namespace KSA.Mods.Multiplayer
             }
             
             AttachInterpolationState(key, data, remoteVehicle);
+            _nextCreationAttempts.Remove(key);
 
             ModLogger.LogAlways(LogName,
                 $"CREATED {vehicleId} for {data.OwnerName} with shared-world interpolation");
+        }
+
+        private static Vehicle? TryCreateFromSharedDesign(
+            string vehicleId,
+            Celestial parentCelestial,
+            EventSyncManager.RemoteVehicleData data)
+        {
+            if (Universe.CurrentSystem == null ||
+                data.CompressedDesignXml == null ||
+                data.CompressedDesignXml.Length == 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                using var compressed = new MemoryStream(data.CompressedDesignXml);
+                using var brotli = new BrotliStream(
+                    compressed, CompressionMode.Decompress);
+                if (VehicleSaves.VehicleSerializer.Deserialize(brotli)
+                    is not VehicleSaveData design ||
+                    design.RootPartInstance == null)
+                {
+                    Log($"Shared design for {vehicleId} contained no part tree");
+                    return null;
+                }
+
+                design.OnDataLoad(Mod.Empty);
+                PartTree parts = PartTree.Deserialize(design.RootPartInstance);
+                SimTime localTime = Universe.GetElapsedSimTime();
+                double3 positionCci = data.TargetPosition;
+                double3 velocityCci = data.TargetVelocity;
+                if (data.LastSituation >= 2 &&
+                    data.TargetPositionCcf.Length() > 1)
+                {
+                    doubleQuat ccf2Cci =
+                        parentCelestial.GetCcf2Cci(localTime);
+                    positionCci = data.TargetPositionCcf.Transform(ccf2Cci);
+                    double3 omega = new double3(
+                        0, 0, parentCelestial.GetAngularVelocity());
+                    velocityCci =
+                        data.TargetVelocityCcf.Transform(ccf2Cci) +
+                        double3.Cross(omega, positionCci);
+                }
+
+                Orbit orbit = Orbit.CreateFromStateCci(
+                    parentCelestial, localTime, positionCci, velocityCci,
+                    new byte4(91, 192, 255, 255));
+                Vehicle vehicle = Vehicle.CreateVehicle(
+                    Universe.CurrentSystem,
+                    data.TargetOrientation,
+                    double3.Zero,
+                    parentCelestial,
+                    vehicleId,
+                    parts.Root,
+                    orbit);
+                vehicle.Parts.SequenceList.SetActiveSequence(
+                    design.ActiveSequence);
+                vehicle.Parts.SequenceList.ApplyEnvironments(
+                    design.SequenceEnvironments);
+                vehicle.Parts.FuelLinks.ApplySaveData(
+                    design.FuelLinks, design.RootPartInstance);
+                Log($"SHARED DESIGN CREATED {vehicleId}: " +
+                    $"{data.CompressedDesignXml.Length} compressed bytes, " +
+                    $"{vehicle.Parts.Count} parts");
+                return vehicle;
+            }
+            catch (Exception ex)
+            {
+                ModLogger.LogAlways(LogName,
+                    $"SHARED DESIGN CREATION FAILED for {vehicleId}: {ex}");
+                return null;
+            }
         }
 
         private void AttachInterpolationState(
@@ -349,6 +448,7 @@ namespace KSA.Mods.Multiplayer
             vehicle.Dispose();
             
             _remoteVehicles.Remove(key);
+            _nextCreationAttempts.Remove(key);
             _currentUpdates.TryRemove(key, out _);
             PositionUpdateQueue.RemoveQueue(key);
             
@@ -363,6 +463,7 @@ namespace KSA.Mods.Multiplayer
             _remoteVehicles.Clear();
             _currentUpdates.Clear();
             _warnedMissingTemplates.Clear();
+            _nextCreationAttempts.Clear();
             PositionUpdateQueue.ClearAllQueues();
         }
         
