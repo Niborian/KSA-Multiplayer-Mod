@@ -21,6 +21,7 @@ namespace KSA.Mods.Multiplayer
         private string? _localPlayerName;
         private uint _sequenceNumber = 0;
         private const string LogName = "Sync";
+        private bool _publishingEnabled;
         
         // Reference to SubspaceManager for time tracking
         private SubspaceManager? _subspaceManager;
@@ -58,6 +59,7 @@ namespace KSA.Mods.Multiplayer
             BindingFlags.NonPublic | BindingFlags.Instance);
         
         public int EventCount => _eventCount;
+        public bool PublishingEnabled => _publishingEnabled;
         
         private static void Log(string msg) => ModLogger.Log(LogName, msg);
         
@@ -77,6 +79,7 @@ namespace KSA.Mods.Multiplayer
             
             NetworkPatches.OnVehicleStateReceived += OnVehicleStateReceived;
             NetworkPatches.OnVehicleDesignSyncReceived += OnVehicleDesignSyncReceived;
+            NetworkPatches.OnVehicleRemoveReceived += OnVehicleRemoveReceived;
             
             _networkManager.OnPlayerConnected += (playerName) => {
                 _designsSent.Clear();
@@ -99,7 +102,7 @@ namespace KSA.Mods.Multiplayer
         /// </summary>
         private void CheckForEvents()
         {
-            if (string.IsNullOrEmpty(_localPlayerName))
+            if (!_publishingEnabled || string.IsNullOrEmpty(_localPlayerName))
                 return;
             
             Vehicle? vehicle = Program.ControlledVehicle;
@@ -310,7 +313,11 @@ namespace KSA.Mods.Multiplayer
                 var astro = Universe.CurrentSystem.Get(vehicleId);
                 if (astro is not Vehicle vehicle)
                 {
-                    // Vehicle no longer exists - mark for removal
+                    _networkManager.SendMessageToAll(new VehicleRemoveMessage
+                    {
+                        OwnerPlayerName = _localPlayerName,
+                        VehicleId = vehicleId
+                    });
                     Log($"Owned vehicle {vehicleId} no longer exists, marking for removal");
                     vehiclesToRemove.Add(vehicleId);
                     continue;
@@ -499,6 +506,8 @@ namespace KSA.Mods.Multiplayer
                     OwnerName = msg.OwnerPlayerName ?? string.Empty,
                     LastUpdate = DateTime.UtcNow
                 };
+                ModLogger.LogAlways(LogName,
+                    $"First shared state received: {key}, body={msg.ParentBodyId}, situation={msg.Situation}");
             }
             
             var v = _remoteVehicles[key];
@@ -557,22 +566,6 @@ namespace KSA.Mods.Multiplayer
             if (_claimedRemoteVehicleKeys.Contains(key))
                 return;
             
-            // VESSEL SWITCH: Remove any OTHER vehicles from this player
-            var keysToRemove = new List<string>();
-            foreach (var kvp in _remoteVehicles)
-            {
-                if (kvp.Value.OwnerName == msg.OwnerPlayerName && kvp.Key != key)
-                {
-                    keysToRemove.Add(kvp.Key);
-                    Log($"VESSEL SWITCH: Removing {kvp.Key} (player switched to {msg.VehicleId})");
-                }
-            }
-            foreach (var oldKey in keysToRemove)
-            {
-                _remoteVehicles.Remove(oldKey);
-                PositionUpdateQueue.RemoveQueue(oldKey);
-            }
-            
             if (_remoteVehicles.ContainsKey(key))
             {
                 _remoteVehicles[key].TemplateId = msg.TemplateId;
@@ -587,9 +580,38 @@ namespace KSA.Mods.Multiplayer
                     LastUpdate = DateTime.UtcNow
                 };
             }
+            ModLogger.LogAlways(LogName,
+                $"Shared design received: {key}, template={msg.TemplateId}");
         }
 
         public void SetLocalPlayerName(string playerName) => _localPlayerName = playerName;
+
+        public void SetPublishingEnabled(bool enabled)
+        {
+            _publishingEnabled = enabled;
+            if (enabled)
+            {
+                _designsSent.Clear();
+                _initialStateSent = false;
+                _lastControlledVehicleId = null;
+                _lastRealtimeSyncAt = DateTime.MinValue;
+                Log("World publishing enabled; forcing full design and state sync");
+            }
+            else
+            {
+                Log("World publishing disabled");
+            }
+        }
+
+        private void OnVehicleRemoveReceived(VehicleRemoveMessage msg)
+        {
+            if (msg.OwnerPlayerName == _localPlayerName)
+                return;
+            string key = $"{msg.OwnerPlayerName}_{msg.VehicleId}";
+            _remoteVehicles.Remove(key);
+            PositionUpdateQueue.RemoveQueue(key);
+            Log($"Shared vehicle removed: {key}");
+        }
         public IReadOnlyDictionary<string, RemoteVehicleData> GetRemoteVehicles() => _remoteVehicles;
 
         public void ClaimRemoteVehicleCopy(string key)
@@ -603,13 +625,16 @@ namespace KSA.Mods.Multiplayer
         public void Reset()
         {
             _remoteVehicles.Clear();
+            _publishingEnabled = false;
             _claimedRemoteVehicleKeys.Clear();
             _designsSent.Clear();
+            _ownedVehicleIds.Clear();
             _initialStateSent = false;
             _eventCount = 0;
             _prevSimulationSpeed = 1.0;
             _lastRealtimeSyncAt = DateTime.MinValue;
             _lastControlledVehicleId = null;
+            _lastOwnedVehicleSyncTime = 0;
             PositionUpdateQueue.ClearAllQueues();
             Log("EventSyncManager RESET");
         }

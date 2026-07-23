@@ -22,6 +22,10 @@ namespace KSA.Mods.Multiplayer
         public const byte MSG_ID_SYSTEM_CHECK = 204;
         public const byte MSG_ID_SERVER_HEARTBEAT = 205;
         public const byte MSG_ID_AUTH_CONFIG = 207;
+        public const byte MSG_ID_AUTH_STATUS = 208;
+        public const byte MSG_ID_COMPANY_COMMAND = 209;
+        public const byte MSG_ID_COMPANY_STATE = 210;
+        public const byte MSG_ID_VEHICLE_REMOVE = 211;
         
         // Heartbeat tracking
         private static DateTime _lastHeartbeatReceived = DateTime.MinValue;
@@ -40,6 +44,9 @@ namespace KSA.Mods.Multiplayer
         public static event Action<SystemCheckMessage>? OnSystemCheckReceived;
         public static event Action<ServerHeartbeatMessage>? OnServerHeartbeatReceived;
         public static event Action<AuthConfigMessage>? OnAuthConfigReceived;
+        public static event Action<AuthStatusMessage>? OnAuthStatusReceived;
+        public static event Action<CompanyStateMessage>? OnCompanyStateReceived;
+        public static event Action<VehicleRemoveMessage>? OnVehicleRemoveReceived;
         
         private static void Log(string msg) => ModLogger.Log(LogName, msg);
         
@@ -289,6 +296,37 @@ namespace KSA.Mods.Multiplayer
                         OnAuthConfigReceived?.Invoke(authConfig);
                     }
                     __result = authConfig;
+                    return false;
+
+                case MSG_ID_AUTH_STATUS:
+                    var authStatus = GameMessage.Deserialise<AuthStatusMessage>(packet.Payload);
+                    if (authStatus != null)
+                    {
+                        authStatus.Id = (GameMessageId)MSG_ID_AUTH_STATUS;
+                        Log($"AUTH STATUS: Success={authStatus.Success}, Player={authStatus.PlayerName}");
+                        OnAuthStatusReceived?.Invoke(authStatus);
+                    }
+                    __result = authStatus;
+                    return false;
+
+                case MSG_ID_COMPANY_STATE:
+                    var companyState = GameMessage.Deserialise<CompanyStateMessage>(packet.Payload);
+                    if (companyState != null)
+                    {
+                        companyState.Id = (GameMessageId)MSG_ID_COMPANY_STATE;
+                        OnCompanyStateReceived?.Invoke(companyState);
+                    }
+                    __result = companyState;
+                    return false;
+
+                case MSG_ID_VEHICLE_REMOVE:
+                    var vehicleRemove = GameMessage.Deserialise<VehicleRemoveMessage>(packet.Payload);
+                    if (vehicleRemove != null)
+                    {
+                        vehicleRemove.Id = (GameMessageId)MSG_ID_VEHICLE_REMOVE;
+                        OnVehicleRemoveReceived?.Invoke(vehicleRemove);
+                    }
+                    __result = vehicleRemove;
                     return false;
                     
                 default:

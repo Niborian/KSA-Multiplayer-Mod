@@ -15,6 +15,9 @@ This project uses a **dedicated server** architecture:
 
 - **Dedicated Server** - Server runs independently; no player needs to host (requires KSA installation for game DLLs)
 - **Real-time Vehicle Synchronization** - See other players' spacecraft in orbit and on surfaces
+- **Shared Universe** - Starts empty, keeps all session vessels, and replays them to late joiners
+- **Companies** - Operate solo or create/join a persistent company with automatic time convergence
+- **Multiple Vessels** - Every launched or controlled vessel remains in the shared world
 - **Event-based Architecture** - Efficient network updates only on significant state changes
 - **In-game Chat** - Communicate with other players
 - **Player Nametags** - Visual indicators showing player names above vehicles
@@ -40,7 +43,7 @@ runtime, so players do not need to maintain either dependency separately.
 
 ### Using the Installer (Recommended)
 
-1. Download `KSA-Multiplayer-Setup-v0.3.8-beta.1.exe` from [Releases](https://github.com/Niborian/KSA-Multiplayer-Mod/releases).
+1. Download `KSA-Multiplayer-Setup-v0.4.0-beta.1.exe` from [Releases](https://github.com/Niborian/KSA-Multiplayer-Mod/releases).
 2. Run the installer and select your KSA installation folder.
 3. Launch the game using the **KSA with Mods** desktop shortcut.
 
@@ -83,7 +86,7 @@ automatically, including its private .NET runtime.
 2. The server will start and display:
    ```
    ╔══════════════════════════════════════════╗
-   ║      KSA DEDICATED SERVER v0.3.8         ║
+   ║      KSA DEDICATED SERVER v0.4.0         ║
    ╚══════════════════════════════════════════╝
    Server: KSA Multiplayer Server
    Port: 7777, Max Players: 8

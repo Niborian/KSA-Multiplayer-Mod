@@ -15,6 +15,7 @@ namespace KSA.Mods.Multiplayer
         private static readonly HashSet<string> _remoteVehicleIds = new HashSet<string>();
         private static readonly HashSet<Vehicle> _remoteVehicles = new HashSet<Vehicle>();
         private static readonly Dictionary<string, string> _vehicleOwners = new Dictionary<string, string>(); // VehicleId -> OwnerPlayerName
+        private static readonly Dictionary<string, string> _vehicleKeys = new Dictionary<string, string>();
         
         /// <summary>
         /// Physics mode tracking for remote vehicles.
@@ -110,6 +111,7 @@ namespace KSA.Mods.Multiplayer
             _remoteVehicleIds.Clear();
             _remoteVehicles.Clear();
             _vehicleOwners.Clear();
+            _vehicleKeys.Clear();
         }
         
         /// <summary>
@@ -117,10 +119,17 @@ namespace KSA.Mods.Multiplayer
         /// </summary>
         public static void RegisterRemoteVehicle(Vehicle vehicle, string ownerPlayerName)
         {
+            RegisterRemoteVehicle(vehicle, ownerPlayerName, $"{ownerPlayerName}_{vehicle.Id}");
+        }
+
+        public static void RegisterRemoteVehicle(
+            Vehicle vehicle, string ownerPlayerName, string vehicleKey)
+        {
             if (vehicle == null) return;
             _remoteVehicleIds.Add(vehicle.Id);
             _remoteVehicles.Add(vehicle);
             _vehicleOwners[vehicle.Id] = ownerPlayerName;
+            _vehicleKeys[vehicle.Id] = vehicleKey;
             Log($"Registered remote vehicle: {vehicle.Id} owned by {ownerPlayerName}");
         }
         
@@ -150,6 +159,7 @@ namespace KSA.Mods.Multiplayer
             _remoteVehicleIds.Remove(vehicle.Id);
             _remoteVehicles.Remove(vehicle);
             _vehicleOwners.Remove(vehicle.Id);
+            _vehicleKeys.Remove(vehicle.Id);
         }
         
         public static bool IsRemoteVehicle(Vehicle vehicle)
@@ -171,6 +181,7 @@ namespace KSA.Mods.Multiplayer
             _remoteVehicleIds.Clear();
             _remoteVehicles.Clear();
             _vehicleOwners.Clear();
+            _vehicleKeys.Clear();
             _physicsMode.Clear();
         }
         
@@ -208,9 +219,7 @@ namespace KSA.Mods.Multiplayer
         public static string? GetVehicleKey(Vehicle vehicle)
         {
             if (vehicle == null) return null;
-            string? owner = GetVehicleOwner(vehicle.Id);
-            if (string.IsNullOrEmpty(owner)) return null;
-            return $"{owner}_{vehicle.Id}";
+            return _vehicleKeys.TryGetValue(vehicle.Id, out string? key) ? key : null;
         }
         
         /// <summary>

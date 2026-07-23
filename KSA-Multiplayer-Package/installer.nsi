@@ -4,8 +4,8 @@ Unicode True
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 
-Name "KSA Multiplayer Mod 0.3.8 Beta 1"
-OutFile "KSA-Multiplayer-Setup-v0.3.8-beta.1.exe"
+Name "KSA Multiplayer Mod 0.4.0 Beta 1"
+OutFile "KSA-Multiplayer-Setup-v0.4.0-beta.1.exe"
 InstallDir "$PROGRAMFILES64\Kitten Space Agency"
 InstallDirRegKey HKLM "Software\Kitten Space Agency" "InstallPath"
 RequestExecutionLevel admin

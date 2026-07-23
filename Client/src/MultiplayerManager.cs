@@ -18,12 +18,15 @@ namespace KSA.Mods.Multiplayer
         private RemoteVehicleRenderer? _vehicleRenderer;
         private SubspaceManager? _subspaceManager;
         private NameTagRenderer? _nameTagRenderer;
+        private CompanyManager? _companyManager;
         private List<string> _connectedPlayers;
         private bool _isInitialized;
         private string? _localPlayerName;
         private string? _systemMismatchError;
         private string? _connectionError;
         private bool _pendingDisconnectDueToMismatch;
+        private bool _isWorldReady;
+        private DateTime _lastCompanyAutoSync = DateTime.MinValue;
         
         // Server heartbeat timeout (seconds)
         private const double HEARTBEAT_TIMEOUT_SECONDS = 10.0;
@@ -33,12 +36,14 @@ namespace KSA.Mods.Multiplayer
         public string? LocalPlayerName => _localPlayerName;
         public string? SystemMismatchError => _systemMismatchError;
         public string? ConnectionError => _connectionError;
+        public bool IsWorldReady => _isWorldReady;
         public NetworkManager? NetworkManager => _networkManager;
         public EventSyncManager? SyncManager => _syncManager;
         public ChatManager? ChatManager => _chatManager;
         public RemoteVehicleRenderer? VehicleRenderer => _vehicleRenderer;
         public SubspaceManager? SubspaceManager => _subspaceManager;
         public NameTagRenderer? NameTagRenderer => _nameTagRenderer;
+        public CompanyManager? CompanyManager => _companyManager;
         public IReadOnlyList<string> ConnectedPlayers => _networkManager?.GetPlayerNames() ?? new List<string>();
         
         public MultiplayerManager()
@@ -57,6 +62,7 @@ namespace KSA.Mods.Multiplayer
             _vehicleRenderer = new RemoteVehicleRenderer(_syncManager);
             _subspaceManager = new SubspaceManager(_networkManager);
             _nameTagRenderer = new NameTagRenderer(this);
+            _companyManager = new CompanyManager(_networkManager);
             
             // Wire up VehiclePatches to use SubspaceManager for visibility checks
             VehiclePatches.SetSubspaceManager(_subspaceManager);
@@ -80,6 +86,7 @@ namespace KSA.Mods.Multiplayer
             
             // Subscribe to server heartbeat for authoritative time sync
             NetworkPatches.OnServerHeartbeatReceived += OnServerHeartbeatReceived;
+            NetworkPatches.OnAuthStatusReceived += OnAuthStatusReceived;
             
             _isInitialized = true;
         }
@@ -116,6 +123,7 @@ namespace KSA.Mods.Multiplayer
                 _syncManager?.Update(deltaTime);
                 _chatManager?.Update(deltaTime);
                 _vehicleRenderer?.Update(deltaTime);
+                AutoSyncCompanyTime();
                 // SubspaceManager doesn't need Update - player times are updated on message receive
                 
                 // Periodic heartbeat logging
@@ -133,15 +141,20 @@ namespace KSA.Mods.Multiplayer
             _subspaceManager?.Reset();
             NetworkPatches.ResetHeartbeat();
             NetworkPatches.ClearServerMessage();
+            _isWorldReady = false;
+            _syncManager?.SetPublishingEnabled(false);
             _connectionError = null; // Clear any previous connection error
             var result = await (_networkManager?.JoinGame(serverAddress, port, playerName) ?? Task.FromResult(NetworkSession.StartNetworkResult.FailedToConnect));
             
             if (result == NetworkSession.StartNetworkResult.Success)
             {
                 IsHost = false;
-                _localPlayerName = playerName;
-                _syncManager?.SetLocalPlayerName(playerName);
-                _subspaceManager?.SetLocalPlayerName(playerName);
+                if (!_isWorldReady)
+                {
+                    _localPlayerName = playerName;
+                    _syncManager?.SetLocalPlayerName(playerName);
+                    _subspaceManager?.SetLocalPlayerName(playerName);
+                }
                 
                 // Send password if provided
                 if (!string.IsNullOrEmpty(password))
@@ -160,12 +173,65 @@ namespace KSA.Mods.Multiplayer
 
         public void CompleteBrowserAuthentication(string playerName, string accessToken)
         {
-            _localPlayerName = playerName;
-            ModLogger.PlayerName = playerName;
-            _syncManager?.SetLocalPlayerName(playerName);
-            _subspaceManager?.SetLocalPlayerName(playerName);
             Dispatch.ToAuthority(new PasswordAuthMessage("oidc:" + accessToken));
-            ModLogger.Log("Network", $"Sent browser authentication for {playerName}");
+            ModLogger.Log("Network",
+                $"Sent browser authentication for {playerName}; awaiting server confirmation");
+        }
+
+        private void AutoSyncCompanyTime()
+        {
+            if (!_isWorldReady || _companyManager == null || _companyManager.IsSolo ||
+                _subspaceManager == null ||
+                (DateTime.UtcNow - _lastCompanyAutoSync).TotalSeconds < 10)
+            {
+                return;
+            }
+
+            _lastCompanyAutoSync = DateTime.UtcNow;
+            string? target = null;
+            double largestPositiveDifference = SubspaceManager.SYNC_THRESHOLD_SECONDS;
+            foreach (string player in ConnectedPlayers)
+            {
+                if (player == _localPlayerName ||
+                    !_companyManager.IsMemberOfCurrentCompany(player))
+                    continue;
+
+                double difference = _subspaceManager.GetTimeDifference(player);
+                if (difference > largestPositiveDifference)
+                {
+                    largestPositiveDifference = difference;
+                    target = player;
+                }
+            }
+
+            if (target != null)
+            {
+                ModLogger.Log("Subspace",
+                    $"Company auto-sync to {target} (+{largestPositiveDifference:F1}s)");
+                _subspaceManager.SyncToPlayer(target);
+            }
+        }
+
+        private void OnAuthStatusReceived(AuthStatusMessage message)
+        {
+            if (!message.Success)
+            {
+                _connectionError = string.IsNullOrWhiteSpace(message.Message)
+                    ? "Authentication failed."
+                    : message.Message;
+                _isWorldReady = false;
+                _syncManager?.SetPublishingEnabled(false);
+                return;
+            }
+
+            _localPlayerName = message.PlayerName;
+            ModLogger.PlayerName = message.PlayerName;
+            _syncManager?.SetLocalPlayerName(message.PlayerName);
+            _subspaceManager?.SetLocalPlayerName(message.PlayerName);
+            _syncManager?.SetPublishingEnabled(true);
+            _isWorldReady = true;
+            ModLogger.LogAlways("Network",
+                $"Authenticated as {message.PlayerName}; world publishing enabled");
         }
         
         public void Disconnect()
@@ -175,6 +241,8 @@ namespace KSA.Mods.Multiplayer
             _syncManager?.Reset();
             _subspaceManager?.Reset();
             _connectedPlayers.Clear();
+            _companyManager?.Reset();
+            _isWorldReady = false;
             IsHost = false;
             _localPlayerName = null;
             VehiclePatches.ClearRemoteVehicles();
@@ -223,17 +291,19 @@ namespace KSA.Mods.Multiplayer
                     _chatManager?.AddSystemMessage($"{playerName} left the game");
             }
             
-            // Remove that player's vehicles and time tracking
-            _syncManager?.RemovePlayerVehicles(playerName);
-            _vehicleRenderer?.RemovePlayerVehicles(playerName);
+            // Vessels belong to the shared server universe and remain when
+            // their owner goes offline. Only live time tracking is removed.
             _subspaceManager?.RemovePlayer(playerName);
-            ModLogger.Log("Vehicles", $"Removed vehicles for disconnected player: {playerName}");
+            ModLogger.Log("Vehicles",
+                $"Owner {playerName} disconnected; shared vessels remain in the universe");
         }
         
         private void OnConnectionFailed(string reason)
         {
             ModLogger.Log("Network", $"Connection failed: {reason}");
             _connectedPlayers.Clear();
+            _companyManager?.Reset();
+            _isWorldReady = false;
             IsHost = false;
         }
         
@@ -254,6 +324,8 @@ namespace KSA.Mods.Multiplayer
             _syncManager?.Reset();
             _subspaceManager?.Reset();
             _connectedPlayers.Clear();
+            _companyManager?.Reset();
+            _isWorldReady = false;
             IsHost = false;
             _localPlayerName = null;
             VehiclePatches.ClearRemoteVehicles();
