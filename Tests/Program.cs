@@ -41,6 +41,19 @@ Assert(serverState?.VehicleId == "ship-1" &&
        serverState.SequenceNumber == 7,
     "VehicleState protocol schema differs between client and server.");
 
+var designBytes = MemoryPackSerializer.Serialize(new ClientMessages.VehicleDesignSyncMessage
+{
+    VehicleId = "ship-1",
+    OwnerPlayerName = "Pilot",
+    TemplateId = "Rocket",
+    SequenceNumber = 8,
+    CompressedDesignXml = new byte[] { 1, 2, 3, 4 }
+});
+var serverDesign =
+    MemoryPackSerializer.Deserialize<ServerMessages.VehicleDesignSyncMessage>(designBytes);
+Assert(serverDesign?.CompressedDesignXml.SequenceEqual(new byte[] { 1, 2, 3, 4 }) == true,
+    "Vehicle design payload differs between client and server.");
+
 var companyBytes = MemoryPackSerializer.Serialize(new ServerMessages.CompanyStateMessage
 {
     Success = true,

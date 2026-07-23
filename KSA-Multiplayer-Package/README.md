@@ -13,7 +13,7 @@ Multiplayer mod for Kitten Space Agency v3103+
 ## Installation
 
 ### Option 1: Installer (Recommended)
-1. Run `KSA-Multiplayer-Setup-v0.4.1-beta.1.exe`.
+1. Run `KSA-Multiplayer-Setup-v0.4.2-beta.1.exe`.
 2. Select your KSA installation folder.
 3. Start the game using the **KSA with Mods** desktop shortcut.
 
@@ -138,7 +138,14 @@ KSA-Multiplayer-Package/
 
 ## Version History
 
-### v0.4.1 (Current)
+### v0.4.2 (Current)
+
+- Transfers each vessel's compressed KSA part tree so other clients can
+  reconstruct and render the actual craft
+- Retains a cached local proxy model if a shared design cannot be reconstructed
+- Limits failed vessel-creation retries to prevent per-frame log and CPU spikes
+
+### v0.4.1
 
 - Keeps shared ships visible in 3D regardless of subspace
 - Temporarily hides pre-existing local ships during multiplayer and restores

@@ -10,6 +10,7 @@ namespace KSA.Mods.Multiplayer
     /// </summary>
     public sealed class SessionUniverseManager
     {
+        public static VehicleTemplate? ProxyTemplate { get; private set; }
         private readonly List<Vehicle> _hiddenLocalVehicles = new();
         private bool _active;
 
@@ -19,6 +20,7 @@ namespace KSA.Mods.Multiplayer
                 return;
 
             Vehicle? controlledVehicle = Program.ControlledVehicle;
+            ProxyTemplate = controlledVehicle?.BodyTemplate as VehicleTemplate;
             var toHide = new List<Vehicle>();
             foreach (Astronomical astronomical in Universe.CurrentSystem.All.AsSpan())
             {
@@ -26,6 +28,7 @@ namespace KSA.Mods.Multiplayer
                     vehicle != controlledVehicle &&
                     !VehiclePatches.IsRemoteVehicle(vehicle))
                 {
+                    ProxyTemplate ??= vehicle.BodyTemplate as VehicleTemplate;
                     toHide.Add(vehicle);
                 }
             }
@@ -60,6 +63,7 @@ namespace KSA.Mods.Multiplayer
             ModLogger.LogAlways("Vehicles",
                 $"Multiplayer overlay ended; restored {_hiddenLocalVehicles.Count} local vessel(s)");
             _hiddenLocalVehicles.Clear();
+            ProxyTemplate = null;
             _active = false;
         }
     }
