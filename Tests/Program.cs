@@ -17,6 +17,13 @@ var serverAuth = MemoryPackSerializer.Deserialize<ServerMessages.AuthStatusMessa
 Assert(serverAuth?.PlayerName == "Pilot" && serverAuth.Success,
     "AuthStatus protocol schema differs between client and server.");
 
+var rosterBytes = MemoryPackSerializer.Serialize(new ServerMessages.PlayerRosterMessage(
+    new[] { "Pilot", "Friend" }));
+var clientRoster =
+    MemoryPackSerializer.Deserialize<ClientMessages.PlayerRosterMessage>(rosterBytes);
+Assert(clientRoster?.PlayerNames.SequenceEqual(new[] { "Pilot", "Friend" }) == true,
+    "PlayerRoster protocol schema differs between server and client.");
+
 var stateBytes = MemoryPackSerializer.Serialize(new ClientMessages.VehicleStateMessage
 {
     VehicleId = "ship-1",

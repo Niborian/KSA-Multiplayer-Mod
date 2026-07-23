@@ -26,6 +26,7 @@ namespace KSA.Mods.Multiplayer
         public const byte MSG_ID_COMPANY_COMMAND = 209;
         public const byte MSG_ID_COMPANY_STATE = 210;
         public const byte MSG_ID_VEHICLE_REMOVE = 211;
+        public const byte MSG_ID_PLAYER_ROSTER = 212;
         
         // Heartbeat tracking
         private static DateTime _lastHeartbeatReceived = DateTime.MinValue;
@@ -47,6 +48,7 @@ namespace KSA.Mods.Multiplayer
         public static event Action<AuthStatusMessage>? OnAuthStatusReceived;
         public static event Action<CompanyStateMessage>? OnCompanyStateReceived;
         public static event Action<VehicleRemoveMessage>? OnVehicleRemoveReceived;
+        public static event Action<PlayerRosterMessage>? OnPlayerRosterReceived;
         
         private static void Log(string msg) => ModLogger.Log(LogName, msg);
         
@@ -327,6 +329,16 @@ namespace KSA.Mods.Multiplayer
                         OnVehicleRemoveReceived?.Invoke(vehicleRemove);
                     }
                     __result = vehicleRemove;
+                    return false;
+
+                case MSG_ID_PLAYER_ROSTER:
+                    var roster = GameMessage.Deserialise<PlayerRosterMessage>(packet.Payload);
+                    if (roster != null)
+                    {
+                        roster.Id = (GameMessageId)MSG_ID_PLAYER_ROSTER;
+                        OnPlayerRosterReceived?.Invoke(roster);
+                    }
+                    __result = roster;
                     return false;
                     
                 default:

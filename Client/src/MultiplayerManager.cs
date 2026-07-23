@@ -19,6 +19,7 @@ namespace KSA.Mods.Multiplayer
         private SubspaceManager? _subspaceManager;
         private NameTagRenderer? _nameTagRenderer;
         private CompanyManager? _companyManager;
+        private SessionUniverseManager? _sessionUniverseManager;
         private List<string> _connectedPlayers;
         private bool _isInitialized;
         private string? _localPlayerName;
@@ -63,6 +64,7 @@ namespace KSA.Mods.Multiplayer
             _subspaceManager = new SubspaceManager(_networkManager);
             _nameTagRenderer = new NameTagRenderer(this);
             _companyManager = new CompanyManager(_networkManager);
+            _sessionUniverseManager = new SessionUniverseManager();
             
             // Wire up VehiclePatches to use SubspaceManager for visibility checks
             VehiclePatches.SetSubspaceManager(_subspaceManager);
@@ -228,6 +230,7 @@ namespace KSA.Mods.Multiplayer
             ModLogger.PlayerName = message.PlayerName;
             _syncManager?.SetLocalPlayerName(message.PlayerName);
             _subspaceManager?.SetLocalPlayerName(message.PlayerName);
+            _sessionUniverseManager?.Begin();
             _syncManager?.SetPublishingEnabled(true);
             _isWorldReady = true;
             ModLogger.LogAlways("Network",
@@ -237,6 +240,7 @@ namespace KSA.Mods.Multiplayer
         public void Disconnect()
         {
             _vehicleRenderer?.Dispose();
+            _sessionUniverseManager?.Restore();
             _networkManager?.Disconnect();
             _syncManager?.Reset();
             _subspaceManager?.Reset();
@@ -260,6 +264,7 @@ namespace KSA.Mods.Multiplayer
             _syncManager = null;
             _chatManager = null;
             _vehicleRenderer = null;
+            _sessionUniverseManager = null;
             _isInitialized = false;
         }
         
@@ -321,6 +326,7 @@ namespace KSA.Mods.Multiplayer
             
             // Clean up remote vehicles when connection drops
             _vehicleRenderer?.Dispose();
+            _sessionUniverseManager?.Restore();
             _syncManager?.Reset();
             _subspaceManager?.Reset();
             _connectedPlayers.Clear();

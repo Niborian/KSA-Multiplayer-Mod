@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-07-23
+
+### Added
+- A reversible empty multiplayer overlay that hides pre-existing local vessels
+  for the session and restores them on disconnect without changing save data
+- A source-generated player roster protocol shared by the client and server
+
+### Fixed
+- Removed the subspace render gate that left remote vessels visible on the map
+  but invisible in the 3D scene
+- Moved client diagnostics from the protected game directory to
+  `%LOCALAPPDATA%\KSA-Multiplayer\logs`
+- Avoided repeated native player-list serialization that could crash the
+  dedicated server under Wine
+
+## [0.4.0] - 2026-07-23
+
+### Added
+- An empty authoritative shared universe with late-join design/state replay
+- Persistent solo and shared companies
+- Reliable vessel lifecycle synchronization and sequenced live state updates
+
 ## [0.3.7] - 2026-07-23
 
 ### Added

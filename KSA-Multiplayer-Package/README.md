@@ -13,7 +13,7 @@ Multiplayer mod for Kitten Space Agency v3103+
 ## Installation
 
 ### Option 1: Installer (Recommended)
-1. Run `KSA-Multiplayer-Setup-v0.4.0-beta.1.exe`.
+1. Run `KSA-Multiplayer-Setup-v0.4.1-beta.1.exe`.
 2. Select your KSA installation folder.
 3. Start the game using the **KSA with Mods** desktop shortcut.
 
@@ -79,8 +79,7 @@ To allow players outside your network to connect:
 
 ### Time Sync & Subspace
 Players can time warp independently:
-- **In Sync** - See each other's vessels in 3D
-- **Out of Sync** - Vessels appear as "ghosts" (map only)
+- Remote vessels remain visible in 3D in every subspace
 - **Sync Button** - Jump forward to match another player's time
 
 
@@ -92,7 +91,7 @@ Players can time warp independently:
 ## Log Files
 
 When debug logging is enabled, logs are in:
-`Content\Multiplayer\logs\`
+`%LOCALAPPDATA%\KSA-Multiplayer\logs\`
 
 ## Troubleshooting
 
@@ -139,7 +138,16 @@ KSA-Multiplayer-Package/
 
 ## Version History
 
-### v0.4.0 (Current)
+### v0.4.1 (Current)
+
+- Keeps shared ships visible in 3D regardless of subspace
+- Temporarily hides pre-existing local ships during multiplayer and restores
+  them on disconnect without modifying save data
+- Replaces repeated native player-list serialization with a stable custom
+  roster message
+- Writes diagnostics to the user's writable local application-data folder
+
+### v0.4.0
 
 - Starts every server run with an empty authoritative multiplayer universe
 - Replays all shared ship designs and positions to late joiners

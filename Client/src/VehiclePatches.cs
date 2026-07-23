@@ -289,58 +289,22 @@ namespace KSA.Mods.Multiplayer
         }
         
         /// <summary>
-        /// SUBSPACE VISIBILITY GATE
-        /// Skip 3D model rendering if remote vehicle is in different subspace.
-        /// The Vehicle object still exists so KSA draws its orbit on the map.
+        /// Remote vessels stay visible even when their owner is in a different
+        /// subspace. Subspace affects state projection, not scene existence.
         /// </summary>
         public static bool UpdateRenderDataPrefix(Vehicle __instance, Viewport viewport, int inFrameIndex)
         {
-            if (!IsRemoteVehicle(__instance))
-                return true; // Local vehicle - render normally
-            
-            // Get owner of this remote vehicle
-            string? ownerName = GetVehicleOwner(__instance.Id);
-            if (string.IsNullOrEmpty(ownerName))
-                return true; // Unknown owner - render to be safe
-            
-            // Check subspace
-            if (_subspaceManager == null)
-                return true; // No subspace manager - render to be safe
-            
-            bool sameSubspace = _subspaceManager.IsInSameSubspace(ownerName);
-            
-            if (!sameSubspace)
-            {
-                // DIFFERENT SUBSPACE = GHOST MODE
-                // Skip 3D model render, but vehicle exists so orbit shows on map
-                return false;
-            }
-            
-            // SAME SUBSPACE = Full visibility
             return true;
         }
         
         /// <summary>
-        /// Bypass 10km distance check for remote vehicles in same subspace
+        /// Bypass KSA's local-vessel distance culling for every remote vessel.
         /// </summary>
         public static bool GetWorldMatrixPrefix(Vehicle __instance, ref float4x4? __result, Camera camera)
         {
             if (!IsRemoteVehicle(__instance))
                 return true;
             
-            // Check subspace first
-            string? ownerName = GetVehicleOwner(__instance.Id);
-            if (!string.IsNullOrEmpty(ownerName) && _subspaceManager != null)
-            {
-                if (!_subspaceManager.IsInSameSubspace(ownerName))
-                {
-                    // Different subspace - return null to prevent rendering
-                    __result = null;
-                    return false;
-                }
-            }
-            
-            // Same subspace - bypass 10km distance check and compute full world matrix
             double3 vector = camera.GetPositionEgo(__instance);
             float4x4 translation = float4x4.CreateTranslation(new float3((float)vector.X, (float)vector.Y, (float)vector.Z));
             float4x4 rotation = float4x4.CreateFromQuaternion(floatQuat.Pack(__instance.Body2Cce));
